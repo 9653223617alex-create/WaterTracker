@@ -2,15 +2,14 @@ import React from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
 
-export default function DetailScreen({ route, navigation }) {
-  // Получаем объект напитка, переданный с главного экрана через параметры навигации
+export default function DetailScreen({ route }) {
+  // Получаем данные выбранного напитка из параметров перехода
   const drink = route.params?.drink || {
     name: 'Чистая вода',
     time: 'Сегодня • 10:15',
@@ -24,16 +23,7 @@ export default function DetailScreen({ route, navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Верхняя шапка с кнопкой возврата назад */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={COLORS.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Детали записи</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
-      {/* Карточка с иконкой и названием напитка */}
+      {/* Основная карточка напитка */}
       <View style={styles.mainCard}>
         <View style={[styles.iconBox, { backgroundColor: drink.bgColor }]}>
           <Ionicons name={drink.icon} size={32} color={drink.color} />
@@ -42,7 +32,7 @@ export default function DetailScreen({ route, navigation }) {
         <Text style={styles.drinkTime}>{drink.time}</Text>
       </View>
 
-      {/* Сравнение общего объёма и объёма, зачтённого в дневную норму */}
+      {/* Показатели объёма */}
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Объём напитка</Text>
@@ -56,7 +46,7 @@ export default function DetailScreen({ route, navigation }) {
         </View>
       </View>
 
-      {/* Карточка с заметкой */}
+      {/* Заметка */}
       <View style={styles.noteCard}>
         <Text style={styles.statLabel}>Заметка</Text>
         <Text style={styles.noteText}>{drink.note}</Text>
@@ -66,9 +56,8 @@ export default function DetailScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background, padding: SIZES.padding, paddingTop: 40 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  headerTitle: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary },
+  // Уменьшили верхний отступ (paddingTop: 12), так как сверху теперь есть системная шапка с кнопкой назад
+  container: { flex: 1, backgroundColor: COLORS.background, padding: SIZES.padding, paddingTop: 12 },
   mainCard: { backgroundColor: COLORS.card, borderRadius: 20, padding: 20, alignItems: 'center', marginBottom: 14 },
   iconBox: { width: 64, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   drinkName: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 4 },
