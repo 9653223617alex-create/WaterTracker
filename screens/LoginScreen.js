@@ -28,7 +28,7 @@ export default function LoginScreen({ navigation }) {
     setSuccessText('');
   };
 
-  const handleSubmit = () => {
+    const handleSubmit = async () => {
     setErrorText('');
     setSuccessText('');
 
@@ -46,7 +46,7 @@ export default function LoginScreen({ navigation }) {
     }
 
     if (mode === 'forgot') {
-      const result = resetPassword(email, password);
+      const result = await resetPassword(email, password);
       if (!result.success) {
         setErrorText(result.error);
         return;
@@ -58,13 +58,13 @@ export default function LoginScreen({ navigation }) {
     }
 
     if (mode === 'register') {
-      const result = registerUser(name, email, password);
+      const result = await registerUser(name, email, password);
       if (!result.success) {
         setErrorText(result.error);
         return;
       }
     } else {
-      const result = loginUser(email, password);
+      const result = await loginUser(email, password);
       if (!result.success) {
         setErrorText(result.error);
         return;
@@ -73,6 +73,7 @@ export default function LoginScreen({ navigation }) {
 
     navigation.replace('MainTabs');
   };
+ 
 
   const getTitle = () => {
     if (mode === 'register') return 'Регистрация';

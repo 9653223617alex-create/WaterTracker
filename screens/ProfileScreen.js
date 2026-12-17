@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
+  Image,
   Switch,
-  ScrollView,
   StyleSheet,
   SafeAreaView,
+  Alert,
 } from 'react-native';
+
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
 import { userStore, deleteUser } from '../store/userStore';
