@@ -11,11 +11,29 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-import { userStore } from '../store/userStore';
+import { userStore, deleteUser } from '../store/userStore';
 
 export default function ProfileScreen({ navigation }) {
   const [goal, setGoal] = useState(2200);
   const [reminders, setReminders] = useState(true);
+
+  const handleDeleteAccount = () => {
+  Alert.alert(
+    'Удалить аккаунт?',
+    'Все данные профиля будут удалены без возможности восстановления.',
+    [
+      { text: 'Отмена', style: 'cancel' },
+      {
+        text: 'Удалить',
+        style: 'destructive',
+        onPress: () => {
+          deleteUser(userStore.email);
+          navigation.replace('Login');
+        },
+      },
+    ]
+  );
+};
 
   return (
     <SafeAreaView style={styles.container}>
@@ -94,6 +112,15 @@ export default function ProfileScreen({ navigation }) {
           <Ionicons name="log-out-outline" size={20} color={COLORS.error} />
           <Text style={styles.logoutText}>Выйти из аккаунта</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity
+  style={styles.deleteAccountBtn}
+  onPress={handleDeleteAccount}
+>
+  <Ionicons name="trash-outline" size={20} color="#DC2626" />
+  <Text style={styles.deleteAccountText}>Удалить аккаунт</Text>
+</TouchableOpacity>
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -245,4 +272,17 @@ const styles = StyleSheet.create({
     fontSize: SIZES.body,
     fontWeight: '600',
   },
+  deleteAccountBtn: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 8,
+  paddingVertical: 14,
+  marginTop: 8,
+},
+deleteAccountText: {
+  color: '#DC2626',
+  fontSize: 15,
+  fontWeight: '600',
+},
 });

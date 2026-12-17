@@ -65,3 +65,11 @@ export function resetPassword(email, newPassword) {
   foundUser.password = newPassword;
   return { success: true };
 }
+
+// Удаление текущего аккаунта из списка зарегистрированных
+export function deleteUser(email) {
+  const cleanEmail = email.trim().toLowerCase();
+  userStore.users = userStore.users.filter((u) => u.email !== cleanEmail);
+  userStore.name = '';
+  userStore.email = '';
+}
