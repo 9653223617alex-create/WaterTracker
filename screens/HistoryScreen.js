@@ -6,198 +6,163 @@ import {
   StyleSheet,
   SafeAreaView,
 } from 'react-native';
-import DrinkCard from '../components/DrinkCard';
+import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
 
+// Статистические данные за последние 7 дней для отрисовки графика
 const WEEK_DATA = [
-  { day: 'Пн', value: 1900, percent: 86 },
-  { day: 'Вт', value: 2200, percent: 100 },
-  { day: 'Ср', value: 1650, percent: 75 },
-  { day: 'Чт', value: 2100, percent: 95 },
-  { day: 'Пт', value: 2300, percent: 100 },
-  { day: 'Сб', value: 1800, percent: 82 },
-  { day: 'Вс', value: 0, percent: 8, active: true },
+  { day: 'Пн', ml: 1900, goal: 2200 },
+  { day: 'Вт', ml: 2200, goal: 2200 },
+  { day: 'Ср', ml: 1650, goal: 2200 },
+  { day: 'Чт', ml: 2300, goal: 2200 },
+  { day: 'Пт', ml: 2050, goal: 2200 },
+  { day: 'Сб', ml: 2200, goal: 2200 },
+  { day: 'Вс', ml: 1400, goal: 2200 },
 ];
 
-const YESTERDAY_DRINKS = [
-  {
-    id: '101',
-    name: 'Чистая вода',
-    time: 'Вчера • 19:40',
-    volume: 300,
-    effectiveVolume: 300,
-    badge: 'Вода 100%',
-    icon: 'water',
-    color: '#0284C7',
-    bgColor: '#E0F2FE',
-    note: 'Вечерний стакан воды',
-    photo: 'https://yandex.net',
-  },
-  {
-    id: '102',
-    name: 'Мятный чай',
-    time: 'Вчера • 16:15',
-    volume: 250,
-    effectiveVolume: 225,
-    badge: 'Гидратация 90%',
-    icon: 'leaf',
-    color: '#16A34A',
-    bgColor: '#DCFCE7',
-    note: 'Травяной чай без сахара',
-    photo: 'https://dreamstime.com',
-  },
-];
+export default function HistoryScreen() {
+  // Считаем средний объём за неделю через метод массива reduce
+  const average = Math.round(
+    WEEK_DATA.reduce((sum, item) => sum + item.ml, 0) / WEEK_DATA.length
+  );
 
-export default function HistoryScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.headerTitle}>История и статистика</Text>
-        <Text style={styles.headerSubtitle}>Динамика водного баланса за неделю</Text>
+        <Text style={styles.headerTitle}>История</Text>
 
-        <View style={styles.chartCard}>
-          <View style={styles.chartHeader}>
-            <View>
-              <Text style={styles.chartLabel}>Среднее в день</Text>
-              <Text style={styles.chartValue}>1 920 мл</Text>
-            </View>
-            <View style={styles.goalPill}>
-              <Text style={styles.goalPillText}>Цель: 2 200 мл</Text>
-            </View>
+        {/* Карточка со средним показателем за неделю */}
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryIcon}>
+            <Ionicons name="stats-chart" size={24} color={COLORS.primary} />
           </View>
-
-          <View style={styles.barsRow}>
-            {WEEK_DATA.map((item) => (
-              <View key={item.day} style={styles.barCol}>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        height: `${item.percent}%`,
-                        backgroundColor: item.active
-                          ? COLORS.primary
-                          : item.percent === 100
-                          ? COLORS.success
-                          : '#7DD3FC',
-                      },
-                    ]}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.dayLabel,
-                    item.active && { color: COLORS.primary, fontWeight: '700' },
-                  ]}
-                >
-                  {item.day}
-                </Text>
-              </View>
-            ))}
+          <View>
+            <Text style={styles.summaryLabel}>Среднее за неделю</Text>
+            <Text style={styles.summaryValue}>{average} мл / день</Text>
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Вчера, 14 декабря</Text>
-        {YESTERDAY_DRINKS.map((item) => (
-          <DrinkCard
-            key={item.id}
-            item={item}
-            onPress={() => navigation.navigate('Detail', { drink: item })}
-          />
-        ))}
+        {/* Карточка со столбчатым графиком по дням недели */}
+        <View style={styles.chartCard}>
+          <Text style={styles.cardTitle}>Активность за 7 дней</Text>
+          <Text style={styles.cardSub}>Дневная цель: 2 200 мл</Text>
+
+          <View style={styles.barsRow}>
+            {WEEK_DATA.map((item) => {
+              // Вычисляем высоту столбика в процентах (не выше 100%)
+              const percent = Math.min(100, Math.round((item.ml / item.goal) * 100));
+              // Если цель выполнена — столбик окрашивается в ярко-голубой цвет
+              const isGoalReached = item.ml >= item.goal;
+
+              return (
+                <View key={item.day} style={styles.barColumn}>
+                  <Text style={styles.barValue}>{item.ml}</Text>
+                  <View style={styles.barTrack}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          height: `${percent}%`,
+                          backgroundColor: isGoalReached
+                            ? COLORS.primary
+                            : '#93C5FD',
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.barDay}>{item.day}</Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Список записей по дням */}
+        <Text style={styles.sectionTitle}>Детализация по дням</Text>
+        {WEEK_DATA.map((item) => {
+          const done = item.ml >= item.goal;
+          return (
+            <View key={item.day} style={styles.dayCard}>
+              <View style={styles.dayLeft}>
+                <Ionicons
+                  name={done ? 'checkmark-circle' : 'time-outline'}
+                  size={22}
+                  color={done ? '#16A34A' : COLORS.textMuted}
+                />
+                <Text style={styles.dayName}>{item.day}</Text>
+              </View>
+              <Text style={styles.dayMl}>
+                {item.ml} / {item.goal} мл
+              </Text>
+            </View>
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
+  container: { flex: 1, backgroundColor: COLORS.background },
+  scroll: { padding: SIZES.padding, paddingTop: 40 },
+  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 16 },
+  summaryCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 16,
   },
-  scroll: {
-    padding: SIZES.padding,
-    paddingTop: 40,
+  summaryIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  headerTitle: {
-    fontSize: SIZES.h2,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: SIZES.caption,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-    marginBottom: 20,
-  },
+  summaryLabel: { fontSize: SIZES.caption, color: COLORS.textSecondary },
+  summaryValue: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginTop: 2 },
   chartCard: {
     backgroundColor: COLORS.card,
     borderRadius: 20,
-    padding: 20,
-    marginBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    padding: 18,
+    marginBottom: 22,
   },
-  chartHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  chartLabel: {
-    fontSize: SIZES.caption,
-    color: COLORS.textSecondary,
-  },
-  chartValue: {
-    fontSize: SIZES.h1,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  goalPill: {
-    backgroundColor: COLORS.primaryLight,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 100,
-  },
-  goalPillText: {
-    fontSize: SIZES.caption,
-    fontWeight: '600',
-    color: COLORS.primary,
-  },
+  cardTitle: { fontSize: SIZES.body, fontWeight: '700', color: COLORS.textPrimary },
+  cardSub: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2, marginBottom: 18 },
   barsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    height: 130,
     alignItems: 'flex-end',
+    height: 150,
+    paddingTop: 16,
   },
-  barCol: {
-    alignItems: 'center',
-    flex: 1,
-  },
+  barColumn: { flex: 1, alignItems: 'center', gap: 6 },
+  barValue: { fontSize: 10, color: COLORS.textSecondary },
   barTrack: {
-    width: 16,
+    width: 18,
     height: 100,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 100,
+    backgroundColor: COLORS.background,
+    borderRadius: 9,
     justifyContent: 'flex-end',
     overflow: 'hidden',
+  },
+  barFill: { width: '100%', borderRadius: 9 },
+  barDay: { fontSize: 12, fontWeight: '600', color: COLORS.textPrimary },
+  sectionTitle: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 12 },
+  dayCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    padding: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 8,
   },
-  barFill: {
-    width: '100%',
-    borderRadius: 100,
-  },
-  dayLabel: {
-    fontSize: SIZES.caption,
-    color: COLORS.textSecondary,
-  },
-  sectionTitle: {
-    fontSize: SIZES.h3,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: 12,
-  },
+  dayLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dayName: { fontSize: SIZES.body, fontWeight: '600', color: COLORS.textPrimary },
+  dayMl: { fontSize: SIZES.caption, fontWeight: '600', color: COLORS.textSecondary },
 });

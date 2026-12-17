@@ -8,64 +8,44 @@ import {
   Switch,
   StyleSheet,
   SafeAreaView,
-  Alert,
 } from 'react-native';
-
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-import { userStore, deleteUser } from '../store/userStore';
+import { userStore } from '../store/userStore';
 
 export default function ProfileScreen({ navigation }) {
+  // Состояния для настройки дневной нормы и переключателя уведомлений
   const [goal, setGoal] = useState(2200);
   const [reminders, setReminders] = useState(true);
-
-  const handleDeleteAccount = () => {
-  Alert.alert(
-    'Удалить аккаунт?',
-    'Все данные профиля будут удалены без возможности восстановления.',
-    [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Удалить',
-        style: 'destructive',
-        onPress: () => {
-          deleteUser(userStore.email);
-          navigation.replace('Login');
-        },
-      },
-    ]
-  );
-};
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.headerTitle}>Профиль</Text>
 
-        {/* Карточка пользователя с вашей почтой и именем */}
+        {/* Карточка с именем и почтой из userStore */}
         <View style={styles.userCard}>
           <Image
-            source={{
-              uri: 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg',
-            }}
+            source={require('../assets/icon.png')}
             style={styles.avatar}
           />
           <View style={{ flex: 1 }}>
             <Text style={styles.userName}>{userStore.name}</Text>
             <Text style={styles.userEmail}>{userStore.email}</Text>
-            <View style={styles.streakBadge}>
-              <Ionicons name="flame" size={14} color={COLORS.warning} />
-              <Text style={styles.streakText}>Серия: 7 дней подряд</Text>
+            {/* Динамический бейдж, связанный с настройкой дневной нормы ниже */}
+            <View style={[styles.badge, { backgroundColor: COLORS.primaryLight }]}>
+              <Ionicons name="water" size={14} color={COLORS.primary} />
+              <Text style={[styles.badgeText, { color: COLORS.primary }]}>
+                Норма: {goal} мл/день
+              </Text>
             </View>
           </View>
         </View>
 
-        {/* Настройка дневной нормы */}
+        {/* Блок изменения дневной нормы */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Дневная норма воды</Text>
-          <Text style={styles.cardSubtitle}>
-            Рассчитано с учётом вашей активности
-          </Text>
+          <Text style={styles.cardSubtitle}>Рассчитано с учётом вашей активности</Text>
 
           <View style={styles.goalControls}>
             <TouchableOpacity
@@ -86,7 +66,7 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Настройки уведомлений */}
+        {/* Блок включения/выключения напоминаний */}
         <View style={styles.card}>
           <View style={styles.settingRow}>
             <View style={styles.settingLeft}>
@@ -106,7 +86,7 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Кнопка выхода */}
+        {/* Кнопка выхода на экран Login */}
         <TouchableOpacity
           style={styles.logoutBtn}
           onPress={() => navigation.replace('Login')}
@@ -114,35 +94,15 @@ export default function ProfileScreen({ navigation }) {
           <Ionicons name="log-out-outline" size={20} color={COLORS.error} />
           <Text style={styles.logoutText}>Выйти из аккаунта</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity
-  style={styles.deleteAccountBtn}
-  onPress={handleDeleteAccount}
->
-  <Ionicons name="trash-outline" size={20} color="#DC2626" />
-  <Text style={styles.deleteAccountText}>Удалить аккаунт</Text>
-</TouchableOpacity>
-
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  scroll: {
-    padding: SIZES.padding,
-    paddingTop: 40,
-  },
-  headerTitle: {
-    fontSize: SIZES.h2,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: 20,
-  },
+  container: { flex: 1, backgroundColor: COLORS.background },
+  scroll: { padding: SIZES.padding, paddingTop: 40 },
+  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 20 },
   userCard: {
     backgroundColor: COLORS.card,
     borderRadius: 20,
@@ -151,66 +111,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
     marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
   },
-  avatar: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: COLORS.primaryLight,
-  },
-  userName: {
-    fontSize: SIZES.h3,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  userEmail: {
-    fontSize: SIZES.caption,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-    marginBottom: 8,
-  },
-  streakBadge: {
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.primaryLight },
+  userName: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary },
+  userEmail: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2, marginBottom: 8 },
+  badge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.warningLight,
     paddingVertical: 4,
     paddingHorizontal: 10,
     borderRadius: 8,
     alignSelf: 'flex-start',
   },
-  streakText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.warning,
-  },
-  card: {
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  cardTitle: {
-    fontSize: SIZES.body,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  cardSubtitle: {
-    fontSize: SIZES.caption,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-    marginBottom: 16,
-  },
+  badgeText: { fontSize: 11, fontWeight: '600' },
+  card: { backgroundColor: COLORS.card, borderRadius: 20, padding: 18, marginBottom: 16 },
+  cardTitle: { fontSize: SIZES.body, fontWeight: '700', color: COLORS.textPrimary },
+  cardSubtitle: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2, marginBottom: 16 },
   goalControls: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -227,38 +144,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goalValue: {
-    fontSize: SIZES.h1,
-    fontWeight: '700',
-    color: COLORS.primary,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  settingLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  settingTitle: {
-    fontSize: SIZES.body,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-  },
-  settingDesc: {
-    fontSize: SIZES.caption,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-  },
+  goalValue: { fontSize: SIZES.h1, fontWeight: '700', color: COLORS.primary },
+  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  settingLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  settingTitle: { fontSize: SIZES.body, fontWeight: '600', color: COLORS.textPrimary },
+  settingDesc: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2 },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -269,22 +160,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     marginTop: 8,
   },
-  logoutText: {
-    color: COLORS.error,
-    fontSize: SIZES.body,
-    fontWeight: '600',
-  },
-  deleteAccountBtn: {
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 8,
-  paddingVertical: 14,
-  marginTop: 8,
-},
-deleteAccountText: {
-  color: '#DC2626',
-  fontSize: 15,
-  fontWeight: '600',
-},
+  logoutText: { color: COLORS.error, fontSize: SIZES.body, fontWeight: '600' },
 });
