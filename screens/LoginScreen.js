@@ -10,38 +10,86 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-import { setUserData } from '../store/userStore';
+import { registerUser, loginUser, resetPassword } from '../store/userStore';
 
 export default function LoginScreen({ navigation }) {
-  const [isRegister, setIsRegister] = useState(false);
+  // Режимы: 'login' | 'register' | 'forgot'
+  const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [successText, setSuccessText] = useState('');
+
+  const switchMode = (newMode) => {
+    setMode(newMode);
+    setErrorText('');
+    setSuccessText('');
+  };
 
   const handleSubmit = () => {
-    if (isRegister && !name.trim()) {
+    setErrorText('');
+    setSuccessText('');
+
+    if (mode === 'register' && !name.trim()) {
       setErrorText('Введите ваше имя');
       return;
     }
-    if (!email.trim()) {
-      setErrorText('Введите электронную почту');
+    if (!email.trim() || !email.includes('@')) {
+      setErrorText('Введите корректную почту');
       return;
     }
     if (password.length < 6) {
-      setErrorText('Пароль должен содержать минимум 6 символов');
+      setErrorText('Минимум 6 символов');
       return;
     }
 
-    // Сохраняем введённые имя и почту для Профиля
-    const displayName = isRegister
-      ? name.trim()
-      : email.split('@')[0]; // Если обычный вход, берём имя из начала почты
+    if (mode === 'forgot') {
+      const result = resetPassword(email, password);
+      if (!result.success) {
+        setErrorText(result.error);
+        return;
+      }
+      setPassword('');
+      setMode('login');
+      setSuccessText('Пароль обновлён! Войдите с новым паролем');
+      return;
+    }
 
-    setUserData(displayName, email.trim());
-    setErrorText('');
+    if (mode === 'register') {
+      const result = registerUser(name, email, password);
+      if (!result.success) {
+        setErrorText(result.error);
+        return;
+      }
+    } else {
+      const result = loginUser(email, password);
+      if (!result.success) {
+        setErrorText(result.error);
+        return;
+      }
+    }
+
     navigation.replace('MainTabs');
+  };
+
+  const getTitle = () => {
+    if (mode === 'register') return 'Регистрация';
+    if (mode === 'forgot') return 'Сброс пароля';
+    return 'АкваБаланс';
+  };
+
+  const getSubtitle = () => {
+    if (mode === 'register') return 'Создайте аккаунт для контроля водного баланса';
+    if (mode === 'forgot') return 'Укажите почту аккаунта и задайте новый пароль';
+    return 'Войдите в свой аккаунт';
+  };
+
+  const getButtonText = () => {
+    if (mode === 'register') return 'Зарегистрироваться';
+    if (mode === 'forgot') return 'Сохранить новый пароль';
+    return 'Войти';
   };
 
   return (
@@ -52,17 +100,11 @@ export default function LoginScreen({ navigation }) {
             source={require('../assets/icon.png')}
             style={styles.logoImage}
           />
-          <Text style={styles.title}>
-            {isRegister ? 'Регистрация' : 'АкваБаланс'}
-          </Text>
-          <Text style={styles.subtitle}>
-            {isRegister
-              ? 'Создайте аккаунт для контроля водного баланса'
-              : 'Следите за водным режимом каждый день'}
-          </Text>
+          <Text style={styles.title}>{getTitle()}</Text>
+          <Text style={styles.subtitle}>{getSubtitle()}</Text>
         </View>
 
-        {isRegister && (
+        {mode === 'register' && (
           <>
             <Text style={styles.label}>Ваше имя</Text>
             <View style={styles.inputBox}>
@@ -103,7 +145,9 @@ export default function LoginScreen({ navigation }) {
           )}
         </View>
 
-        <Text style={styles.label}>Пароль</Text>
+        <Text style={styles.label}>
+          {mode === 'forgot' ? 'Новый пароль' : 'Пароль'}
+        </Text>
         <View style={[styles.inputBox, errorText ? styles.inputError : null]}>
           <Ionicons name="lock-closed-outline" size={20} color={COLORS.textMuted} />
           <TextInput
@@ -126,23 +170,32 @@ export default function LoginScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        {errorText ? <Text style={styles.errorLabel}>{errorText}</Text> : null}
+        {/* Одна общая строка: ошибка слева и «Забыли пароль?» справа */}
+        {(errorText || mode === 'login') && (
+          <View style={styles.helperRow}>
+            <Text style={styles.errorLabel}>{errorText}</Text>
+            {mode === 'login' && (
+              <TouchableOpacity onPress={() => switchMode('forgot')}>
+                <Text style={styles.forgotLinkText}>Забыли пароль?</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {successText ? <Text style={styles.successLabel}>{successText}</Text> : null}
 
         <TouchableOpacity style={styles.primaryButton} onPress={handleSubmit}>
-          <Text style={styles.primaryButtonText}>
-            {isRegister ? 'Зарегистрироваться' : 'Войти'}
-          </Text>
+          <Text style={styles.primaryButtonText}>{getButtonText()}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.outlineButton}
-          onPress={() => {
-            setIsRegister(!isRegister);
-            setErrorText('');
-          }}
+          onPress={() =>
+            switchMode(mode === 'login' ? 'register' : 'login')
+          }
         >
           <Text style={styles.outlineButtonText}>
-            {isRegister ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}
+            {mode === 'login' ? 'Создать аккаунт' : 'Вернуться ко входу'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -196,18 +249,35 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     height: 48,
-    marginBottom: 16,
+    marginBottom: 8,
     gap: 10,
   },
   inputError: {
     borderColor: COLORS.error,
     borderWidth: 1.5,
-    marginBottom: 6,
+  },
+  helperRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 14,
+    gap: 8,
   },
   errorLabel: {
+    flex: 1,
     color: COLORS.error,
     fontSize: SIZES.caption,
-    marginBottom: 14,
+  },
+  forgotLinkText: {
+    color: COLORS.primary,
+    fontSize: SIZES.caption,
+    fontWeight: '600',
+  },
+  successLabel: {
+    color: '#16A34A',
+    fontSize: SIZES.caption,
+    fontWeight: '600',
+    marginBottom: 12,
   },
   input: {
     flex: 1,
@@ -220,7 +290,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
+    marginTop: 4,
     marginBottom: 12,
   },
   primaryButtonText: {
