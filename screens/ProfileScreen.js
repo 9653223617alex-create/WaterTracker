@@ -26,9 +26,9 @@ export default function ProfileScreen({ navigation }) {
         {/* Карточка с именем и почтой из userStore */}
         <View style={styles.userCard}>
           <Image
-  source={{ uri: 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg' }}
-  style={styles.avatar}
-/>
+          source={{ uri: 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg' }}
+          style={styles.avatar}
+          />
 
           <View style={{ flex: 1 }}>
             <Text style={styles.userName}>{userStore.name}</Text>
