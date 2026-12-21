@@ -1,102 +1,186 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
+  TouchableOpacity,
   StyleSheet,
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
+// Подключаем общее хранилище, чтобы видеть актуальный прогресс за сегодня
+import { userStore } from '../store/userStore';
+// Подключаем атомарные компоненты из нашего UI-Kit
+import AppCard from '../components/ui/AppCard';
+import StatusBadge from '../components/ui/StatusBadge';
 
-// Статистические данные за последние 7 дней для отрисовки графика
-const WEEK_DATA = [
-  { day: 'Пн', ml: 1900, goal: 2200 },
-  { day: 'Вт', ml: 2200, goal: 2200 },
-  { day: 'Ср', ml: 1650, goal: 2200 },
-  { day: 'Чт', ml: 2300, goal: 2200 },
-  { day: 'Пт', ml: 2050, goal: 2200 },
-  { day: 'Сб', ml: 2200, goal: 2200 },
-  { day: 'Вс', ml: 1400, goal: 2200 },
+// Заголовки дней недели для шапки календаря
+const WEEK_DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+// Сетка чисел на Декабрь 2026 года (1 декабря приходится на вторник, поэтому первая ячейка null)
+const MONTH_DAYS = [
+  null, 1, 2, 3, 4, 5, 6,
+  7, 8, 9, 10, 11, 12, 13,
+  14, 15, 16, 17, 18, 19, 20,
+  21, 22, 23, 24, 25, 26, 27,
+  28, 29, 30, 31, null, null, null,
 ];
 
-export default function HistoryScreen() {
-  // Считаем средний объём за неделю через метод массива reduce
-  const average = Math.round(
-    WEEK_DATA.reduce((sum, item) => sum + item.ml, 0) / WEEK_DATA.length
-  );
+// Архивные данные за прошедшие дни до текущей даты (21 декабря)
+const PAST_DAYS = {
+  16: { ml: 2200, goal: 2200 },
+  17: { ml: 1850, goal: 2200 },
+  18: { ml: 2300, goal: 2200 },
+  19: { ml: 1500, goal: 2200 },
+  20: { ml: 2200, goal: 2200 },
+};
+
+export default function HistoryScreen({ navigation }) {
+  // Автоматически определяем сегодняшнее число месяца из системных часов устройства (21)
+  const todayNumber = new Date().getDate();
+
+  // Выбранный в календаре день (по умолчанию открывается сегодняшнее число)
+  const [selectedDay, setSelectedDay] = useState(todayNumber);
+  // Локальные состояния для актуальных показателей за сегодня
+  const [todayCurrent, setTodayCurrent] = useState(userStore.current);
+  const [todayGoal, setTodayGoal] = useState(userStore.goal);
+
+  // Слушатель фокуса вкладки: каждый раз при переходе на «История»
+  // обновляем данные за сегодня из userStore (если пользователь выпил воду на главном экране)
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      setTodayCurrent(userStore.current);
+      setTodayGoal(userStore.goal);
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  // Объединяем архив прошлых дней с живыми данными за сегодняшнее число
+  const historyMap = {
+    ...PAST_DAYS,
+    [todayNumber]: { ml: todayCurrent, goal: todayGoal },
+  };
+
+  // Получаем статистику для выбранного пользователем дня (если записей не было — ставим 0 мл)
+  const dayData = historyMap[selectedDay] || { ml: 0, goal: todayGoal };
+
+  // Считаем процент выполнения нормы для полосы прогресса
+  const percent = Math.min(100, Math.round((dayData.ml / dayData.goal) * 100));
+
+  // Определяем статус для компонента StatusBadge:
+  // 'completed' — цель выполнена (зелёный)
+  // 'in_progress' — выпита часть нормы (голубой)
+  // 'pending' — записей за этот день нет (оранжевый)
+  const status =
+    dayData.ml >= dayData.goal
+      ? 'completed'
+      : dayData.ml > 0
+      ? 'in_progress'
+      : 'pending';
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.headerTitle}>История</Text>
+        <Text style={styles.subtitle}>Выберите дату для просмотра статистики</Text>
 
-        {/* Карточка со средним показателем за неделю */}
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryIcon}>
-            <Ionicons name="stats-chart" size={24} color={COLORS.primary} />
+        {/* 1. Карточка календаря на базе компонента AppCard */}
+        <AppCard style={styles.calendarCard}>
+          {/* Заголовок месяца и легенда */}
+          <View style={styles.monthHeader}>
+            <Text style={styles.monthTitle}>Декабрь 2026</Text>
+            <View style={styles.legend}>
+              <View style={styles.legendDot} />
+              <Text style={styles.legendText}>Цель выполнена</Text>
+            </View>
           </View>
-          <View>
-            <Text style={styles.summaryLabel}>Среднее за неделю</Text>
-            <Text style={styles.summaryValue}>{average} мл / день</Text>
+
+          {/* Строка с названиями дней недели */}
+          <View style={styles.weekRow}>
+            {WEEK_DAYS.map((day) => (
+              <Text key={day} style={styles.weekDayText}>
+                {day}
+              </Text>
+            ))}
           </View>
-        </View>
 
-        {/* Карточка со столбчатым графиком по дням недели */}
-        <View style={styles.chartCard}>
-          <Text style={styles.cardTitle}>Активность за 7 дней</Text>
-          <Text style={styles.cardSub}>Дневная цель: 2 200 мл</Text>
+          {/* Сетка всех чисел месяца */}
+          <View style={styles.daysGrid}>
+            {MONTH_DAYS.map((day, idx) => {
+              // Для пустых ячеек в начале и конце месяца рисуем пустой блок
+              if (!day) return <View key={idx} style={styles.dayCell} />;
 
-          <View style={styles.barsRow}>
-            {WEEK_DATA.map((item) => {
-              // Вычисляем высоту столбика в процентах (не выше 100%)
-              const percent = Math.min(100, Math.round((item.ml / item.goal) * 100));
-              // Если цель выполнена — столбик окрашивается в ярко-голубой цвет
-              const isGoalReached = item.ml >= item.goal;
+              const isSelected = day === selectedDay; // Выбран ли этот день сейчас
+              const info = historyMap[day];           // Есть ли записи за этот день
+              const isGoalDone = info && info.ml >= info.goal; // Выполнена ли норма
 
               return (
-                <View key={item.day} style={styles.barColumn}>
-                  <Text style={styles.barValue}>{item.ml}</Text>
-                  <View style={styles.barTrack}>
+                <TouchableOpacity
+                  key={idx}
+                  style={[styles.dayCell, isSelected && styles.dayCellSelected]}
+                  onPress={() => setSelectedDay(day)}
+                >
+                  <Text
+                    style={[
+                      styles.dayText,
+                      isSelected && styles.dayTextSelected,
+                    ]}
+                  >
+                    {day}
+                  </Text>
+
+                  {/* Маленькая цветная точка под числом, если в этот день пили воду */}
+                  {info && (
                     <View
                       style={[
-                        styles.barFill,
+                        styles.dot,
                         {
-                          height: `${percent}%`,
-                          backgroundColor: isGoalReached
-                            ? COLORS.primary
-                            : '#93C5FD',
+                          backgroundColor: isSelected
+                            ? '#FFFFFF'
+                            : isGoalDone
+                            ? '#16A34A'
+                            : COLORS.primary,
                         },
                       ]}
                     />
-                  </View>
-                  <Text style={styles.barDay}>{item.day}</Text>
-                </View>
+                  )}
+                </TouchableOpacity>
               );
             })}
           </View>
-        </View>
+        </AppCard>
 
-        {/* Список записей по дням */}
-        <Text style={styles.sectionTitle}>Детализация по дням</Text>
-        {WEEK_DATA.map((item) => {
-          const done = item.ml >= item.goal;
-          return (
-            <View key={item.day} style={styles.dayCard}>
-              <View style={styles.dayLeft}>
-                <Ionicons
-                  name={done ? 'checkmark-circle' : 'time-outline'}
-                  size={22}
-                  color={done ? '#16A34A' : COLORS.textMuted}
-                />
-                <Text style={styles.dayName}>{item.day}</Text>
-              </View>
-              <Text style={styles.dayMl}>
-                {item.ml} / {item.goal} мл
+        {/* 2. Нижняя карточка со статистикой выбранного дня на базе AppCard и StatusBadge */}
+        <AppCard style={styles.detailCard}>
+          <View style={styles.detailTop}>
+            <View style={styles.dateRow}>
+              <Ionicons name="calendar-outline" size={20} color={COLORS.primary} />
+              <Text style={styles.dateTitle}>
+                {selectedDay} декабря {selectedDay === todayNumber ? '(Сегодня)' : ''}
               </Text>
             </View>
-          );
-        })}
+            {/* Динамический статусный бейдж из нашего UI-Kit */}
+            <StatusBadge status={status} />
+          </View>
+
+          <Text style={styles.mlText}>
+            Выпито: <Text style={styles.mlBold}>{dayData.ml}</Text> / {dayData.goal} мл ({percent}%)
+          </Text>
+
+          {/* Горизонтальная шкала прогресса за выбранный день */}
+          <View style={styles.barBg}>
+            <View
+              style={[
+                styles.barFill,
+                {
+                  width: `${percent}%`,
+                  backgroundColor: dayData.ml >= dayData.goal ? '#16A34A' : COLORS.primary,
+                },
+              ]}
+            />
+          </View>
+        </AppCard>
       </ScrollView>
     </SafeAreaView>
   );
@@ -105,64 +189,56 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: SIZES.padding, paddingTop: 40 },
-  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 16 },
-  summaryCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 18,
+  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary },
+  subtitle: { fontSize: SIZES.body, color: COLORS.textSecondary, marginTop: 2, marginBottom: 16 },
+  calendarCard: { marginBottom: 16, padding: 16 },
+  monthHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 14,
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  summaryIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: COLORS.primaryLight,
+  monthTitle: { fontSize: 17, fontWeight: '700', color: COLORS.textPrimary },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#16A34A' },
+  legendText: { fontSize: 12, color: COLORS.textSecondary },
+  weekRow: { flexDirection: 'row', marginBottom: 8 },
+  weekDayText: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  daysGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  dayCell: {
+    width: '14.28%', // Ровно 1/7 ширины строки (7 дней недели)
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 12,
+    marginBottom: 2,
   },
-  summaryLabel: { fontSize: SIZES.caption, color: COLORS.textSecondary },
-  summaryValue: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginTop: 2 },
-  chartCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 22,
-  },
-  cardTitle: { fontSize: SIZES.body, fontWeight: '700', color: COLORS.textPrimary },
-  cardSub: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2, marginBottom: 18 },
-  barsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    height: 150,
-    paddingTop: 16,
-  },
-  barColumn: { flex: 1, alignItems: 'center', gap: 6 },
-  barValue: { fontSize: 10, color: COLORS.textSecondary },
-  barTrack: {
-    width: 18,
-    height: 100,
-    backgroundColor: COLORS.background,
-    borderRadius: 9,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-  barFill: { width: '100%', borderRadius: 9 },
-  barDay: { fontSize: 12, fontWeight: '600', color: COLORS.textPrimary },
-  sectionTitle: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 12 },
-  dayCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
+  dayCellSelected: { backgroundColor: COLORS.primary },
+  dayText: { fontSize: 14, fontWeight: '500', color: COLORS.textPrimary },
+  dayTextSelected: { color: '#FFFFFF', fontWeight: '700' },
+  dot: { width: 4, height: 4, borderRadius: 2, marginTop: 2 },
+  detailCard: { padding: 18 },
+  detailTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
-  dayLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dayName: { fontSize: SIZES.body, fontWeight: '600', color: COLORS.textPrimary },
-  dayMl: { fontSize: SIZES.caption, fontWeight: '600', color: COLORS.textSecondary },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dateTitle: { fontSize: 16, fontWeight: '700', color: COLORS.textPrimary },
+  mlText: { fontSize: SIZES.body, color: COLORS.textSecondary, marginBottom: 10 },
+  mlBold: { fontWeight: '700', color: COLORS.textPrimary },
+  barBg: {
+    height: 8,
+    backgroundColor: COLORS.background,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  barFill: { height: '100%', borderRadius: 4 },
 });

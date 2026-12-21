@@ -9,8 +9,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
+import { userStore } from '../store/userStore';
+import AppCard from '../components/ui/AppCard';
+import StatusBadge from '../components/ui/StatusBadge';
 
-// Начальный список выпитых напитков для демонстрации интерфейса
 const INITIAL_DRINKS = [
   {
     id: '1',
@@ -37,23 +39,36 @@ const INITIAL_DRINKS = [
 ];
 
 export default function DashboardScreen({ route, navigation }) {
-  const goal = 2200; // Дневная норма воды (мл)
-  const [current, setCurrent] = useState(410);
+  const [goal, setGoal] = useState(userStore.goal);
+  const [current, setCurrent] = useState(userStore.current);
   const [todayList, setTodayList] = useState(INITIAL_DRINKS);
 
-  // Отслеживаем передачу новой записи со вкладки «Добавить» (ScannerScreen)
+  // Обновляем цель, если пользователь поменял её в Профиле и вернулся назад
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      setGoal(userStore.goal);
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  // Принимаем новую запись со вкладки «Добавить»
   useEffect(() => {
     if (route.params?.newDrink) {
       const item = route.params.newDrink;
-      setCurrent((prev) => prev + item.effectiveVolume);
+      setCurrent((prev) => {
+        const nextVal = prev + item.effectiveVolume;
+        userStore.current = nextVal;
+        return nextVal;
+      });
       setTodayList((prev) => [item, ...prev]);
     }
   }, [route.params?.newDrink]);
 
-  // Вычисляем процент выполнения дневной нормы (не больше 100%)
   const percent = Math.min(100, Math.round((current / goal) * 100));
+  // Определяем реальный статус выполнения цели
+  const currentStatus =
+    percent >= 100 ? 'completed' : percent > 0 ? 'in_progress' : 'pending';
 
-  // Быстрое добавление напитка по нажатию на нижние кнопки
   const handleQuickAdd = (name, volume, ratio, icon, color, bgColor) => {
     const effective = Math.round(volume * ratio);
     const now = new Date();
@@ -73,16 +88,29 @@ export default function DashboardScreen({ route, navigation }) {
       note: 'Быстрое добавление',
     };
 
-    setCurrent((prev) => prev + effective);
+    setCurrent((prev) => {
+      const nextVal = prev + effective;
+      userStore.current = nextVal;
+      return nextVal;
+    });
     setTodayList((prev) => [newItem, ...prev]);
   };
+
+  // Берём только первое слово из имени для тёплого приветствия
+  const firstName = userStore.name ? userStore.name.split(' ')[0] : 'Друг';
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.headerTitle}>Сегодня</Text>
+        {/* Приветствие пользователя сверху */}
+        <View style={styles.greetingRow}>
+          <View>
+            <Text style={styles.headerTitle}>Привет, {firstName}! 👋</Text>
+          </View>
+          <StatusBadge status={currentStatus} />
+        </View>
 
-        {/* Карточка прогресса выполнения дневной нормы */}
+        {/* Синяя карточка прогресса */}
         <View style={styles.progressCard}>
           <View style={styles.progressTop}>
             <View>
@@ -96,13 +124,12 @@ export default function DashboardScreen({ route, navigation }) {
             </View>
           </View>
 
-          {/* Полоса прогресса */}
           <View style={styles.barBg}>
             <View style={[styles.barFill, { width: `${percent}%` }]} />
           </View>
         </View>
 
-        {/* Блок быстрых кнопок в 1 клик */}
+        {/* Быстрое добавление */}
         <Text style={styles.sectionTitle}>Быстрое добавление</Text>
         <View style={styles.quickRow}>
           <TouchableOpacity
@@ -133,10 +160,10 @@ export default function DashboardScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* Список записей за сегодня (при нажатии открывается экран Detail) */}
+        {/* Список записей на базе AppCard */}
         <Text style={styles.sectionTitle}>История за сегодня</Text>
         {todayList.map((item) => (
-          <TouchableOpacity
+          <AppCard
             key={item.id}
             style={styles.drinkCard}
             onPress={() => navigation.navigate('Detail', { drink: item })}
@@ -150,7 +177,7 @@ export default function DashboardScreen({ route, navigation }) {
             </View>
             <Text style={styles.drinkVolume}>+{item.effectiveVolume} мл</Text>
             <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-          </TouchableOpacity>
+          </AppCard>
         ))}
       </ScrollView>
     </SafeAreaView>
@@ -160,7 +187,14 @@ export default function DashboardScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: SIZES.padding, paddingTop: 40 },
-  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 16 },
+  greetingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  greetingSub: { fontSize: SIZES.caption, color: COLORS.textSecondary },
+  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary },
   progressCard: {
     backgroundColor: COLORS.primary,
     borderRadius: 20,
@@ -188,13 +222,11 @@ const styles = StyleSheet.create({
   quickTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, marginTop: 4 },
   quickSub: { fontSize: 12, color: COLORS.textSecondary },
   drinkCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     marginBottom: 10,
+    padding: 14,
   },
   iconBox: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   drinkName: { fontSize: SIZES.body, fontWeight: '600', color: COLORS.textPrimary },
