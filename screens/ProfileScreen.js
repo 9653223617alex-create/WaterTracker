@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -11,48 +11,36 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-// Подключаем общее хранилище пользователя, где лежат имя, почта и текущая норма воды
-import { userStore } from '../store/userStore';
+import { useAuthStore } from '../store/useAuthStore';
 
-// Подключаем атомарные компоненты из нашего UI-Kit (День 4)
 import AppCard from '../components/ui/AppCard';
 import AppButton from '../components/ui/AppButton';
 import AppInput from '../components/ui/AppInput';
 import AppBottomSheet from '../components/ui/AppBottomSheet';
 
 export default function ProfileScreen({ navigation }) {
-  // Стейт текущей дневной нормы воды (берём начальное значение из userStore)
-  const [goal, setGoal] = useState(userStore.goal);
-  // Стейт переключателя уведомлений (включено / выключено)
-  const [reminders, setReminders] = useState(true);
-  // Стейт видимости нижней выпадающей шторки AppBottomSheet
+  // Подключаем глобальное состояние профиля из Zustand + AsyncStorage
+  const user = useAuthStore((state) => state.user);
+  const goal = useAuthStore((state) => state.dailyGoal);
+  const setDailyGoal = useAuthStore((state) => state.setDailyGoal);
+  const reminders = useAuthStore((state) => state.remindersEnabled);
+  const toggleReminders = useAuthStore((state) => state.toggleReminders);
+  const logout = useAuthStore((state) => state.logout);
+
   const [sheetVisible, setSheetVisible] = useState(false);
-  // Стейт текстового поля внутри шторки для ручного ввода нормы
-  const [customGoalInput, setCustomGoalInput] = useState(String(userStore.goal));
+  const [customGoalInput, setCustomGoalInput] = useState(String(goal));
 
-  // Слушатель фокуса экрана: при каждом переходе на вкладку «Профиль»
-  // синхронизируем значение дневной нормы с userStore
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      setGoal(userStore.goal);
-    });
-    return unsubscribe;
-  }, [navigation]);
-
-  // Обновляем норму воды и в состоянии экрана, и в общем userStore (чтобы её видел главный экран)
-  const updateGoal = (newVal) => {
-    setGoal(newVal);
-    userStore.goal = newVal;
-  };
-
-  // Сохранение нормы, введённой вручную в нижней шторке AppBottomSheet
   const handleSaveCustomGoal = () => {
     const parsed = parseInt(customGoalInput, 10);
-    // Проверяем, что число находится в разумных пределах (от 500 до 6000 мл)
     if (parsed >= 500 && parsed <= 6000) {
-      updateGoal(parsed);
+      setDailyGoal(parsed);
     }
-    setSheetVisible(false); // Закрываем шторку
+    setSheetVisible(false);
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigation.replace('Login');
   };
 
   return (
@@ -60,21 +48,16 @@ export default function ProfileScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.headerTitle}>Профиль</Text>
 
-        {/* 1. Карточка пользователя на базе AppCard с аватаркой, именем и почтой */}
+        {/* Карточка пользователя */}
         <AppCard style={styles.userCard}>
-          <Image
-            source={{
-              uri: 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg',
-            }}
-            style={styles.avatar}
-          />
+          <Image source={{ uri: 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg'  }} style={styles.avatar} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.userName}>{userStore.name}</Text>
-            <Text style={styles.userEmail}>{userStore.email}</Text>
+            <Text style={styles.userName}>{user.name}</Text>
+            <Text style={styles.userEmail}>{user.email}</Text>
           </View>
         </AppCard>
 
-        {/* 2. Кликабельная AppCard: нажатие на карточку открывает шторку AppBottomSheet */}
+        {/* Карточка настройки дневной нормы */}
         <AppCard
           style={styles.card}
           onPress={() => {
@@ -90,11 +73,10 @@ export default function ProfileScreen({ navigation }) {
             <Ionicons name="create-outline" size={20} color={COLORS.primary} />
           </View>
 
-          {/* Кнопки быстрого уменьшения (-100 мл) и увеличения (+100 мл) нормы */}
           <View style={styles.goalControls}>
             <TouchableOpacity
               style={styles.stepBtn}
-              onPress={() => updateGoal(Math.max(1000, goal - 100))}
+              onPress={() => setDailyGoal(Math.max(1000, goal - 100))}
             >
               <Ionicons name="remove" size={22} color={COLORS.primary} />
             </TouchableOpacity>
@@ -103,14 +85,14 @@ export default function ProfileScreen({ navigation }) {
 
             <TouchableOpacity
               style={styles.stepBtn}
-              onPress={() => updateGoal(Math.min(4500, goal + 100))}
+              onPress={() => setDailyGoal(Math.min(4500, goal + 100))}
             >
               <Ionicons name="add" size={22} color={COLORS.primary} />
             </TouchableOpacity>
           </View>
         </AppCard>
 
-        {/* 3. Карточка настройки уведомлений на базе AppCard */}
+        {/* Карточка уведомлений */}
         <AppCard style={styles.card}>
           <View style={styles.settingRow}>
             <View style={styles.settingLeft}>
@@ -124,23 +106,23 @@ export default function ProfileScreen({ navigation }) {
             </View>
             <Switch
               value={reminders}
-              onValueChange={setReminders}
+              onValueChange={toggleReminders}
               trackColor={{ false: '#CBD5E1', true: COLORS.primary }}
             />
           </View>
         </AppCard>
 
-        {/* 4. Кнопка выхода из аккаунта на базе AppButton с вариантом 'danger' */}
+        {/* Кнопка выхода */}
         <AppButton
           title="Выйти из аккаунта"
           variant="danger"
           leftIcon="log-out-outline"
-          onPress={() => navigation.replace('Login')}
+          onPress={handleLogout}
           style={{ marginTop: 8 }}
         />
       </ScrollView>
 
-      {/* 5. Выпадающая снизу шторка AppBottomSheet для ручного ввода дневной нормы */}
+      {/* Выпадающая шторка ручного ввода нормы */}
       <AppBottomSheet
         visible={sheetVisible}
         onClose={() => setSheetVisible(false)}
@@ -154,11 +136,7 @@ export default function ProfileScreen({ navigation }) {
           keyboardType="numeric"
           placeholder="Например: 2500"
         />
-        <AppButton
-          title="Применить"
-          variant="primary"
-          onPress={handleSaveCustomGoal}
-        />
+        <AppButton title="Применить" variant="primary" onPress={handleSaveCustomGoal} />
       </AppBottomSheet>
     </SafeAreaView>
   );

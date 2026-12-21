@@ -1,116 +1,76 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
   StyleSheet,
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-import { userStore } from '../store/userStore';
+// Подключаем глобальные хранилища Zustand
+import { useAuthStore } from '../store/useAuthStore';
+import { useWaterStore } from '../store/useWaterStore';
 import AppCard from '../components/ui/AppCard';
 import StatusBadge from '../components/ui/StatusBadge';
 
-const INITIAL_DRINKS = [
-  {
-    id: '1',
-    name: 'Чистая вода',
-    time: 'Сегодня • 10:15',
-    volume: 250,
-    effectiveVolume: 250,
-    icon: 'water',
-    color: '#0284C7',
-    bgColor: '#E0F2FE',
-    note: 'Утренний стакан воды',
-  },
-  {
-    id: '2',
-    name: 'Кофе',
-    time: 'Сегодня • 12:30',
-    volume: 200,
-    effectiveVolume: 160,
-    icon: 'cafe',
-    color: '#B45309',
-    bgColor: '#FEF3C7',
-    note: 'Американо без сахара',
-  },
-];
+export default function DashboardScreen({ navigation }) {
+  // Читаем профиль и дневную норму из useAuthStore
+  const user = useAuthStore((state) => state.user);
+  const goal = useAuthStore((state) => state.dailyGoal);
 
-export default function DashboardScreen({ route, navigation }) {
-  const [goal, setGoal] = useState(userStore.goal);
-  const [current, setCurrent] = useState(userStore.current);
-  const [todayList, setTodayList] = useState(INITIAL_DRINKS);
+  // Читаем список напитков, статус загрузки и CRUD-экшены из useWaterStore
+  const drinks = useWaterStore((state) => state.drinks);
+  const isLoading = useWaterStore((state) => state.isLoading);
+  const fetchDrinks = useWaterStore((state) => state.fetchDrinks);
+  const addDrink = useWaterStore((state) => state.addDrink);
 
-  // Обновляем цель, если пользователь поменял её в Профиле и вернулся назад
+  // Асинхронно загружаем 32 мок-записи при старте экрана
   useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      setGoal(userStore.goal);
-    });
-    return unsubscribe;
-  }, [navigation]);
+    fetchDrinks();
+  }, []);
 
-  // Принимаем новую запись со вкладки «Добавить»
-  useEffect(() => {
-    if (route.params?.newDrink) {
-      const item = route.params.newDrink;
-      setCurrent((prev) => {
-        const nextVal = prev + item.effectiveVolume;
-        userStore.current = nextVal;
-        return nextVal;
-      });
-      setTodayList((prev) => [item, ...prev]);
-    }
-  }, [route.params?.newDrink]);
+  // Фильтруем из всех записей только те, что относятся к сегодняшнему дню (21 декабря)
+  const todayNumber = new Date().getDate();
+  const todayList = drinks.filter((item) => item.day === todayNumber);
+
+  // Суммируем эффективный объём выпитого за сегодня
+  const current = todayList.reduce((sum, item) => sum + item.effectiveVolume, 0);
 
   const percent = Math.min(100, Math.round((current / goal) * 100));
-  // Определяем реальный статус выполнения цели
   const currentStatus =
     percent >= 100 ? 'completed' : percent > 0 ? 'in_progress' : 'pending';
 
-  const handleQuickAdd = (name, volume, ratio, icon, color, bgColor) => {
-    const effective = Math.round(volume * ratio);
-    const now = new Date();
-    const timeStr = `Сегодня • ${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes()
-    ).padStart(2, '0')}`;
-
-    const newItem = {
-      id: Date.now().toString(),
+  // Быстрое добавление напитка через асинхронный экшен addDrink
+  const handleQuickAdd = (name, category, volume, ratio, icon, color, bgColor) => {
+    addDrink({
       name,
-      time: timeStr,
+      category,
       volume,
-      effectiveVolume: effective,
+      effectiveVolume: Math.round(volume * ratio),
+      ratio,
       icon,
       color,
       bgColor,
-      note: 'Быстрое добавление',
-    };
-
-    setCurrent((prev) => {
-      const nextVal = prev + effective;
-      userStore.current = nextVal;
-      return nextVal;
+      note: 'Быстрое добавление с главного экрана',
+      source: 'Быстрый трекер',
     });
-    setTodayList((prev) => [newItem, ...prev]);
   };
 
-  // Берём только первое слово из имени для тёплого приветствия
-  const firstName = userStore.name ? userStore.name.split(' ')[0] : 'Друг';
+  const firstName = user.name ? user.name.split(' ')[0] : 'Друг';
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Приветствие пользователя сверху */}
+        {/* Приветствие и статусный бейдж */}
         <View style={styles.greetingRow}>
-          <View>
-            <Text style={styles.headerTitle}>Привет, {firstName}! 👋</Text>
-          </View>
+          <Text style={styles.headerTitle}>Привет, {firstName}! 👋</Text>
           <StatusBadge status={currentStatus} />
         </View>
 
-        {/* Синяя карточка прогресса */}
+        {/* Карточка прогресса выполнения нормы */}
         <View style={styles.progressCard}>
           <View style={styles.progressTop}>
             <View>
@@ -134,7 +94,9 @@ export default function DashboardScreen({ route, navigation }) {
         <View style={styles.quickRow}>
           <TouchableOpacity
             style={styles.quickBtn}
-            onPress={() => handleQuickAdd('Вода', 200, 1, 'water', '#0284C7', '#E0F2FE')}
+            onPress={() =>
+              handleQuickAdd('Чистая вода', 'Вода', 200, 1, 'water', '#0284C7', '#E0F2FE')
+            }
           >
             <Ionicons name="water" size={20} color="#0284C7" />
             <Text style={styles.quickTitle}>+200 мл</Text>
@@ -143,7 +105,9 @@ export default function DashboardScreen({ route, navigation }) {
 
           <TouchableOpacity
             style={styles.quickBtn}
-            onPress={() => handleQuickAdd('Кофе', 150, 0.8, 'cafe', '#B45309', '#FEF3C7')}
+            onPress={() =>
+              handleQuickAdd('Кофе', 'Кофе', 150, 0.8, 'cafe', '#B45309', '#FEF3C7')
+            }
           >
             <Ionicons name="cafe" size={20} color="#B45309" />
             <Text style={styles.quickTitle}>+150 мл</Text>
@@ -152,7 +116,9 @@ export default function DashboardScreen({ route, navigation }) {
 
           <TouchableOpacity
             style={styles.quickBtn}
-            onPress={() => handleQuickAdd('Чай', 300, 0.9, 'leaf', '#15803D', '#DCFCE7')}
+            onPress={() =>
+              handleQuickAdd('Зелёный чай', 'Чай', 300, 0.9, 'leaf', '#15803D', '#DCFCE7')
+            }
           >
             <Ionicons name="leaf" size={20} color="#15803D" />
             <Text style={styles.quickTitle}>+300 мл</Text>
@@ -160,13 +126,18 @@ export default function DashboardScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* Список записей на базе AppCard */}
-        <Text style={styles.sectionTitle}>История за сегодня</Text>
+        {/* Заголовок списка со спиннером загрузки isLoading */}
+        <View style={styles.listHeader}>
+          <Text style={styles.sectionTitle}>История за сегодня</Text>
+          {isLoading && <ActivityIndicator size="small" color={COLORS.primary} />}
+        </View>
+
+        {/* Список записей за сегодня (передаём drinkId на экран деталей) */}
         {todayList.map((item) => (
           <AppCard
             key={item.id}
             style={styles.drinkCard}
-            onPress={() => navigation.navigate('Detail', { drink: item })}
+            onPress={() => navigation.navigate('Detail', { drinkId: item.id })}
           >
             <View style={[styles.iconBox, { backgroundColor: item.bgColor }]}>
               <Ionicons name={item.icon} size={22} color={item.color} />
@@ -187,20 +158,9 @@ export default function DashboardScreen({ route, navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: SIZES.padding, paddingTop: 40 },
-  greetingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  greetingSub: { fontSize: SIZES.caption, color: COLORS.textSecondary },
+  greetingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary },
-  progressCard: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 22,
-  },
+  progressCard: { backgroundColor: COLORS.primary, borderRadius: 20, padding: 20, marginBottom: 22 },
   progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   progressLabel: { fontSize: SIZES.caption, color: 'rgba(255,255,255,0.8)', marginBottom: 4 },
   progressValue: { fontSize: 26, fontWeight: '700', color: '#FFFFFF' },
@@ -209,25 +169,13 @@ const styles = StyleSheet.create({
   percentText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   barBg: { height: 8, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: '#FFFFFF', borderRadius: 4 },
+  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 12 },
   quickRow: { flexDirection: 'row', gap: 10, marginBottom: 24 },
-  quickBtn: {
-    flex: 1,
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 14,
-    alignItems: 'center',
-    gap: 4,
-  },
+  quickBtn: { flex: 1, backgroundColor: COLORS.card, borderRadius: 16, padding: 14, alignItems: 'center', gap: 4 },
   quickTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, marginTop: 4 },
   quickSub: { fontSize: 12, color: COLORS.textSecondary },
-  drinkCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 10,
-    padding: 14,
-  },
+  drinkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10, padding: 14 },
   iconBox: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   drinkName: { fontSize: SIZES.body, fontWeight: '600', color: COLORS.textPrimary },
   drinkTime: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2 },
