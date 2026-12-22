@@ -10,40 +10,38 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
-// Подключаем глобальные хранилища Zustand
 import { useAuthStore } from '../store/useAuthStore';
 import { useWaterStore } from '../store/useWaterStore';
 import AppCard from '../components/ui/AppCard';
 import StatusBadge from '../components/ui/StatusBadge';
 
 export default function DashboardScreen({ navigation }) {
-  // Читаем профиль и дневную норму из useAuthStore
   const user = useAuthStore((state) => state.user);
   const goal = useAuthStore((state) => state.dailyGoal);
 
-  // Читаем список напитков, статус загрузки и CRUD-экшены из useWaterStore
   const drinks = useWaterStore((state) => state.drinks);
   const isLoading = useWaterStore((state) => state.isLoading);
   const fetchDrinks = useWaterStore((state) => state.fetchDrinks);
   const addDrink = useWaterStore((state) => state.addDrink);
 
-  // Асинхронно загружаем 32 мок-записи при старте экрана
+  // Данные погоды и рекомендации из внешнего API (День 6)
+  const weatherTip = useWaterStore((state) => state.weatherTip);
+  const isApiLoading = useWaterStore((state) => state.isApiLoading);
+  const loadWeatherTip = useWaterStore((state) => state.loadWeatherTip);
+
   useEffect(() => {
     fetchDrinks();
+    loadWeatherTip(); // Запрашиваем актуальную погоду через axios
   }, []);
 
-  // Фильтруем из всех записей только те, что относятся к сегодняшнему дню (21 декабря)
   const todayNumber = new Date().getDate();
   const todayList = drinks.filter((item) => item.day === todayNumber);
-
-  // Суммируем эффективный объём выпитого за сегодня
   const current = todayList.reduce((sum, item) => sum + item.effectiveVolume, 0);
 
   const percent = Math.min(100, Math.round((current / goal) * 100));
   const currentStatus =
     percent >= 100 ? 'completed' : percent > 0 ? 'in_progress' : 'pending';
 
-  // Быстрое добавление напитка через асинхронный экшен addDrink
   const handleQuickAdd = (name, category, volume, ratio, icon, color, bgColor) => {
     addDrink({
       name,
@@ -64,13 +62,12 @@ export default function DashboardScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Приветствие и статусный бейдж */}
         <View style={styles.greetingRow}>
           <Text style={styles.headerTitle}>Привет, {firstName}! 👋</Text>
           <StatusBadge status={currentStatus} />
         </View>
 
-        {/* Карточка прогресса выполнения нормы */}
+        {/* Синяя карточка прогресса */}
         <View style={styles.progressCard}>
           <View style={styles.progressTop}>
             <View>
@@ -88,6 +85,24 @@ export default function DashboardScreen({ navigation }) {
             <View style={[styles.barFill, { width: `${percent}%` }]} />
           </View>
         </View>
+
+        {/* Карточка рекомендации на основе внешнего API погоды (Open-Meteo) */}
+        <AppCard style={styles.weatherCard}>
+          <View style={styles.weatherHeader}>
+            <Ionicons name="partly-sunny-outline" size={22} color={COLORS.primary} />
+            <Text style={styles.weatherTitle}>
+              {weatherTip
+                ? `Погода (${weatherTip.city}): ${weatherTip.temperature}°C, влажность ${weatherTip.humidity}%`
+                : 'Загрузка прогноза погоды...'}
+            </Text>
+            {isApiLoading && <ActivityIndicator size="small" color={COLORS.primary} />}
+          </View>
+          <Text style={styles.weatherAdvice}>
+            {weatherTip
+              ? weatherTip.advice
+              : 'Получаем рекомендации по водному балансу из внешнего API'}
+          </Text>
+        </AppCard>
 
         {/* Быстрое добавление */}
         <Text style={styles.sectionTitle}>Быстрое добавление</Text>
@@ -126,13 +141,11 @@ export default function DashboardScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* Заголовок списка со спиннером загрузки isLoading */}
         <View style={styles.listHeader}>
           <Text style={styles.sectionTitle}>История за сегодня</Text>
           {isLoading && <ActivityIndicator size="small" color={COLORS.primary} />}
         </View>
 
-        {/* Список записей за сегодня (передаём drinkId на экран деталей) */}
         {todayList.map((item) => (
           <AppCard
             key={item.id}
@@ -160,7 +173,7 @@ const styles = StyleSheet.create({
   scroll: { padding: SIZES.padding, paddingTop: 40 },
   greetingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary },
-  progressCard: { backgroundColor: COLORS.primary, borderRadius: 20, padding: 20, marginBottom: 22 },
+  progressCard: { backgroundColor: COLORS.primary, borderRadius: 20, padding: 20, marginBottom: 14 },
   progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   progressLabel: { fontSize: SIZES.caption, color: 'rgba(255,255,255,0.8)', marginBottom: 4 },
   progressValue: { fontSize: 26, fontWeight: '700', color: '#FFFFFF' },
@@ -169,6 +182,10 @@ const styles = StyleSheet.create({
   percentText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   barBg: { height: 8, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: '#FFFFFF', borderRadius: 4 },
+  weatherCard: { marginBottom: 20, padding: 14, backgroundColor: '#E0F2FE' },
+  weatherHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  weatherTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: COLORS.textPrimary },
+  weatherAdvice: { fontSize: 13, color: COLORS.textSecondary, lineHeight: 18 },
   listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   sectionTitle: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 12 },
   quickRow: { flexDirection: 'row', gap: 10, marginBottom: 24 },

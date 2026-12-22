@@ -26,12 +26,12 @@ export default function MainTabNavigator() {
 
         // Стили самой нижней панели (высота 64px, верхняя граница и тень)
         tabBarStyle: {
-          backgroundColor: colors.CARD,
           height: 64,
           paddingBottom: 8,
-          paddingTop: 8,
+          paddingTop: 6,
+          backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
-          borderTopColor: colors.BORDER,
+          borderTopColor: '#E2E8F0',
           // Тень для iOS
           shadowColor: '#0F172A',
           shadowOffset: { width: 0, height: -4 },

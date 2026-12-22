@@ -2,12 +2,13 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MOCK_DRINKS } from '../constants/mockDrinks';
+// Импортируем функции запросов к внешнему API из services/apiService.js
+import { fetchWeatherHydrationTip, searchDrinksFromApi } from '../services/apiService';
 
-// Картинки по умолчанию для новых записей
 const CATEGORY_PHOTOS = {
-  Вода: 'https://media.istockphoto.com/id/492258348/ru/%D1%84%D0%BE%D1%82%D0%BE/%D0%BD%D0%B0%D1%82%D1%83%D1%80%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9-%D0%B2%D0%BE%D0%B4%D1%8B-%D0%B2-%D1%81%D1%82%D0%B0%D0%BA%D0%B0%D0%BD%D0%B5.jpg?s=612x612&w=0&k=20&c=FTYugSFD9cX8N9ENtE_8IHaUyZRQqbr7MXGTgZOECf0=',
-  Кофе: 'https://main-cdn.sbermegamarket.ru/big1/hlr-system/-11/201/195/094/281/535/100074267400b0.jpg',
-  Чай: 'https://img.povar.ru/main-micro/97/25/0a/3a/zelenii_chai_s_jasminom-280809.JPG',
+  Вода: require('../assets/water.jpg'),
+  Кофе: require('../assets/coffee.jpg'),
+  Чай: require('../assets/green tea.jpg'),
 };
 
 export const useWaterStore = create(
@@ -17,13 +18,47 @@ export const useWaterStore = create(
       isLoading: false,
       isInitialized: false,
 
-      // 1. READ: Загрузка начальных 32 мок-записей
+      // Новые состояния для работы с внешним API (День 6)
+      weatherTip: null,     // Данные о погоде и совет по гидратации из Open-Meteo API
+      apiDrinks: [],        // Результаты поиска напитков из Open Food Facts API
+      isApiLoading: false,  // Индикатор выполнения HTTP-запроса
+      apiError: null,       // Сообщение об ошибке, если запрос не удался
+
+      // Экшен 1: Получение погоды и рекомендации по воде из Open-Meteo API
+      loadWeatherTip: async () => {
+        set({ isApiLoading: true, apiError: null });
+        try {
+          const tip = await fetchWeatherHydrationTip();
+          set({ weatherTip: tip, isApiLoading: false });
+        } catch (error) {
+          set({
+            isApiLoading: false,
+            apiError: 'Не удалось загрузить данные погоды (проверьте интернет)',
+          });
+        }
+      },
+
+      // Экшен 2: Поиск напитков во внешнем справочнике Open Food Facts API
+      searchApiDrinks: async (query) => {
+        set({ isApiLoading: true, apiError: null });
+        try {
+          const results = await searchDrinksFromApi(query);
+          set({ apiDrinks: results, isApiLoading: false });
+        } catch (error) {
+          set({
+            isApiLoading: false,
+            apiError: `Ошибка API: ${error.message}`,
+          });
+        }
+      },
+
+      // Загрузка начальных 32 мок-записей
       fetchDrinks: async () => {
         if (get().drinks.length >= 10) {
           return;
         }
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, 400));
         set({
           drinks: MOCK_DRINKS,
           isLoading: false,
@@ -31,10 +66,10 @@ export const useWaterStore = create(
         });
       },
 
-      // 2. CREATE: Асинхронное добавление новой записи
+      // Добавление новой записи (включая напитки, полученные из внешнего API)
       addDrink: async (newDrinkData) => {
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await new Promise((resolve) => setTimeout(resolve, 250));
 
         const now = new Date();
         const hour = String(now.getHours()).padStart(2, '0');
@@ -47,10 +82,7 @@ export const useWaterStore = create(
           time: `Сегодня • ${hour}:${minute}`,
           status: 'completed',
           priority: newDrinkData.priority || 'high',
-          photo:
-            newDrinkData.photo ||
-            CATEGORY_PHOTOS[newDrinkData.category] ||
-            CATEGORY_PHOTOS['Вода'],
+          photo: CATEGORY_PHOTOS[newDrinkData.category] || CATEGORY_PHOTOS['Вода'],
           userInfo: {
             fullName: 'Анастасия Кузнецова',
             phone: '+7 (965) 322-36-17',
@@ -65,7 +97,7 @@ export const useWaterStore = create(
           statusHistory: [
             {
               status: 'completed',
-              label: 'Добавлено пользователем',
+              label: 'Добавлено в дневник',
               timestamp: `${todayDay}.12.2026 ${hour}:${minute}`,
             },
           ],
@@ -78,45 +110,31 @@ export const useWaterStore = create(
         }));
       },
 
-      // 3. UPDATE: Редактирование объёма и заметки
+      // Редактирование записи
       updateDrink: async (id, updatedFields) => {
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await new Promise((resolve) => setTimeout(resolve, 200));
 
         set((state) => ({
           drinks: state.drinks.map((item) => {
             if (item.id !== id) return item;
-
             const nextVolume = updatedFields.volume ?? item.volume;
             const nextEffective = Math.round(nextVolume * (item.ratio || 1));
-
             return {
               ...item,
               ...updatedFields,
               volume: nextVolume,
               effectiveVolume: nextEffective,
-              statusHistory: [
-                ...(item.statusHistory || []),
-                {
-                  status: item.status,
-                  label: 'Запись отредактирована пользователем',
-                  timestamp: new Date().toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }),
-                },
-              ],
             };
           }),
           isLoading: false,
         }));
       },
 
-      // 4. DELETE: Удаление записи
+      // Удаление записи
       deleteDrink: async (id) => {
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 250));
-
+        await new Promise((resolve) => setTimeout(resolve, 200));
         set((state) => ({
           drinks: state.drinks.filter((item) => item.id !== id),
           isLoading: false,
@@ -126,6 +144,12 @@ export const useWaterStore = create(
     {
       name: 'aquabalance-water-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      // Не сохраняем временные индикаторы загрузки в офлайн-память
+      partialize: (state) => ({
+        drinks: state.drinks,
+        isInitialized: state.isInitialized,
+        weatherTip: state.weatherTip,
+      }),
     }
   )
 );

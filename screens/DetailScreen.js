@@ -16,7 +16,6 @@ import AppButton from '../components/ui/AppButton';
 import AppInput from '../components/ui/AppInput';
 import AppBottomSheet from '../components/ui/AppBottomSheet';
 
-// Локальные фотографии из папки assets (если файлы .png, замени .jpg на .png)
 const LOCAL_PHOTOS = {
   Вода: require('../assets/water.jpg'),
   Кофе: require('../assets/coffee.jpg'),
@@ -24,11 +23,13 @@ const LOCAL_PHOTOS = {
 };
 
 export default function DetailScreen({ route, navigation }) {
-  const { drinkId } = route.params || {};
+  // Принимаем либо drinkId из локального списка, либо apiDrink, переданный после запроса к API
+  const { drinkId, apiDrink } = route.params || {};
 
   const drink = useWaterStore((state) =>
     state.drinks.find((item) => item.id === drinkId)
   );
+  const addDrink = useWaterStore((state) => state.addDrink);
   const updateDrink = useWaterStore((state) => state.updateDrink);
   const deleteDrink = useWaterStore((state) => state.deleteDrink);
   const isLoading = useWaterStore((state) => state.isLoading);
@@ -37,6 +38,71 @@ export default function DetailScreen({ route, navigation }) {
   const [editVolume, setEditVolume] = useState(drink ? String(drink.volume) : '250');
   const [editNote, setEditNote] = useState(drink ? drink.note : '');
 
+  // Режим 1: Отображение напитка, полученного из внешнего Open Food Facts API
+  if (apiDrink) {
+    const apiPhoto = LOCAL_PHOTOS[apiDrink.category] || LOCAL_PHOTOS['Вода'];
+
+    const handleAddFromApi = async () => {
+      await addDrink({
+        name: apiDrink.name,
+        category: apiDrink.category,
+        volume: 250,
+        effectiveVolume: Math.round(250 * apiDrink.ratio),
+        ratio: apiDrink.ratio,
+        icon: apiDrink.icon,
+        color: apiDrink.color,
+        bgColor: apiDrink.bgColor,
+        note: `Из API (${apiDrink.brand}) • ${apiDrink.kcal} ккал/100мл`,
+        source: 'Open Food Facts API',
+      });
+      navigation.navigate('MainTabs', { screen: 'Today' });
+    };
+
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <Image source={apiPhoto} style={styles.photo} />
+
+          <AppCard style={styles.mainCard}>
+            <View style={[styles.iconBox, { backgroundColor: apiDrink.bgColor }]}>
+              <Ionicons name={apiDrink.icon} size={28} color={apiDrink.color} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.drinkName}>{apiDrink.name}</Text>
+              <Text style={styles.drinkTime}>Бренд: {apiDrink.brand}</Text>
+            </View>
+          </AppCard>
+
+          <View style={styles.statsRow}>
+            <AppCard style={styles.statCard}>
+              <Text style={styles.statLabel}>Калорийность</Text>
+              <Text style={styles.statValue}>{apiDrink.kcal} ккал</Text>
+            </AppCard>
+            <AppCard style={styles.statCard}>
+              <Text style={styles.statLabel}>Коэф. воды</Text>
+              <Text style={[styles.statValue, { color: COLORS.primary }]}>
+                {Math.round(apiDrink.ratio * 100)}%
+              </Text>
+            </AppCard>
+          </View>
+
+          <AppCard style={styles.sectionCard}>
+            <Text style={styles.statLabel}>Состав (из внешнего API)</Text>
+            <Text style={styles.bodyText}>{apiDrink.ingredients}</Text>
+          </AppCard>
+
+          <AppButton
+            title="Добавить 250 мл в дневник"
+            leftIcon="add-circle-outline"
+            loading={isLoading}
+            onPress={handleAddFromApi}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // Режим 2: Отображение обычной записи из дневника
   if (!drink) {
     return (
       <SafeAreaView style={styles.container}>
@@ -45,8 +111,7 @@ export default function DetailScreen({ route, navigation }) {
     );
   }
 
-  // Выбираем фото из папки assets по категории напитка
-  const photoSource = LOCAL_PHOTOS[drink.category] || require('../assets/icon.png');
+  const photoSource = LOCAL_PHOTOS[drink.category] || LOCAL_PHOTOS['Вода'];
 
   const handleSaveEdit = async () => {
     const ml = parseInt(editVolume, 10);
@@ -78,7 +143,6 @@ export default function DetailScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Локальная фотография напитка */}
         <Image source={photoSource} style={styles.photo} />
 
         <AppCard style={styles.mainCard}>
