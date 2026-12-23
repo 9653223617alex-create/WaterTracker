@@ -1,0 +1,12 @@
+{
+  "app_users": [
+    {
+      "id": 1798028964984,
+      "name": "Анастасия",
+      "email": "9653223617alex@gmail.com",
+      "password": "123456",
+      "daily_goal": 2500
+    }
+  ],
+  "water_drinks": []
+}

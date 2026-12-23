@@ -1,5 +1,6 @@
 import axios from 'axios';
 
+// Создаём клиент axios для запросов к внешним API
 const apiClient = axios.create({
   timeout: 10000,
   headers: {
@@ -8,7 +9,36 @@ const apiClient = axios.create({
 });
 
 /**
- * 1. Запрос к Open-Meteo API: погода в Москве и совет по водному балансу
+ * Вспомогательная функция: ищет реальную фотографию напитка на Викискладе,
+ * если в самой статье Википедии не оказалось главной картинки
+ */
+async function fetchDrinkPhotoFromCommons(drinkTitle) {
+  try {
+    const commonsUrl = ['https://', 'commons.', 'wikimedia.org', '/w/api.php'].join('');
+    const response = await apiClient.get(commonsUrl, {
+      params: {
+        action: 'query',
+        generator: 'search',
+        gsrsearch: `${drinkTitle} filetype:bitmap`,
+        gsrnamespace: 6, // Ищем только среди файлов изображений
+        gsrlimit: 1,
+        prop: 'imageinfo',
+        iiprop: 'url',
+        iiurlwidth: 500,
+        format: 'json',
+        origin: '*',
+      },
+    });
+
+    const pages = Object.values(response.data?.query?.pages || {});
+    return pages[0]?.imageinfo?.[0]?.thumburl || pages[0]?.imageinfo?.[0]?.url || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 1. Запрос к Open-Meteo API: погода в Москве и совет по норме воды
  */
 export async function fetchWeatherHydrationTip() {
   const weatherUrl = ['https://', 'api.', 'open-meteo.com', '/v1/forecast'].join('');
@@ -49,11 +79,12 @@ export async function fetchWeatherHydrationTip() {
 }
 
 /**
- * 2. Запрос к открытому русскоязычному API Википедии (MediaWiki API):
- * ищет реальные описания и характеристики любых напитков на русском языке без блокировок в РФ
+ * 2. Запрос к русскоязычному API Википедии:
+ * находит напитки и для каждого подбирает его собственную фотографию
  */
 export async function searchDrinksFromApi(query = 'Вода') {
   const searchQuery = (query || 'Вода').trim();
+  const queryLower = searchQuery.toLowerCase();
   const wikiUrl = ['https://', 'ru.', 'wikipedia.org', '/w/api.php'].join('');
 
   const response = await apiClient.get(wikiUrl, {
@@ -62,7 +93,9 @@ export async function searchDrinksFromApi(query = 'Вода') {
       generator: 'search',
       gsrsearch: `${searchQuery} напиток`,
       gsrlimit: 6,
-      prop: 'extracts',
+      prop: 'extracts|pageimages',
+      piprop: 'thumbnail',
+      pithumbsize: 500,
       exintro: true,
       explaintext: true,
       exsentences: 2,
@@ -74,61 +107,64 @@ export async function searchDrinksFromApi(query = 'Вода') {
   const pagesObj = response.data?.query?.pages || {};
   const pagesList = Object.values(pagesObj);
 
-  return pagesList.map((item, idx) => {
-    const titleLower = (item.title || '').toLowerCase();
+  // Обрабатываем каждый найденный напиток и подбираем для него индивидуальное фото
+  const results = await Promise.all(
+    pagesList.map(async (item, idx) => {
+      const titleLower = (item.title || '').toLowerCase();
+      const combinedText = `${queryLower} ${titleLower}`;
 
-    let category = 'Вода';
-    let ratio = 1.0;
-    let icon = 'water';
-    let color = '#0284C7';
-    let bgColor = '#E0F2FE';
-    let kcal = 0;
+      // Определяем категорию напитка для расчёта усвоения воды
+      let category = 'Вода';
+      let ratio = 1.0;
+      let icon = 'water';
+      let color = '#0284C7';
+      let bgColor = '#E0F2FE';
 
-    if (
-      titleLower.includes('кофе') ||
-      titleLower.includes('эспрессо') ||
-      titleLower.includes('латте') ||
-      titleLower.includes('капучино')
-    ) {
-      category = 'Кофе';
-      ratio = 0.8;
-      icon = 'cafe';
-      color = '#B45309';
-      bgColor = '#FEF3C7';
-      kcal = 12;
-    } else if (titleLower.includes('чай') || titleLower.includes('матча')) {
-      category = 'Чай';
-      ratio = 0.9;
-      icon = 'leaf';
-      color = '#15803D';
-      bgColor = '#DCFCE7';
-      kcal = 3;
-    } else if (
-      titleLower.includes('сок') ||
-      titleLower.includes('морс') ||
-      titleLower.includes('компот') ||
-      titleLower.includes('лимонад')
-    ) {
-      category = 'Вода';
-      ratio = 0.85;
-      icon = 'water';
-      color = '#0284C7';
-      bgColor = '#E0F2FE';
-      kcal = 45;
-    }
+      if (
+        combinedText.includes('кофе') ||
+        combinedText.includes('эспрессо') ||
+        combinedText.includes('латте') ||
+        combinedText.includes('капучино')
+      ) {
+        category = 'Кофе';
+        ratio = 0.8;
+        icon = 'cafe';
+        color = '#B45309';
+        bgColor = '#FEF3C7';
+      } else if (
+        combinedText.includes('чай') ||
+        combinedText.includes('чайн') ||
+        combinedText.includes('матча')
+      ) {
+        category = 'Чай';
+        ratio = 0.9;
+        icon = 'leaf';
+        color = '#15803D';
+        bgColor = '#DCFCE7';
+      }
 
-    return {
-      apiId: String(item.pageid || `api_${idx}_${Date.now()}`),
-      name: item.title,
-      brand: 'Справочник напитков API',
-      kcal,
-      ingredients:
-        item.extract || 'Натуральный безалкогольный напиток на основе очищенной воды.',
-      category,
-      ratio,
-      icon,
-      color,
-      bgColor,
-    };
-  });
+      // 1) Сначала берём картинку прямо из статьи Википедии
+      let imageUrl = item.thumbnail?.source || null;
+
+      // 2) Если в статье картинки нет — ищем собственное фото напитка на Викискладе
+      if (!imageUrl) {
+        imageUrl = await fetchDrinkPhotoFromCommons(item.title);
+      }
+
+      return {
+        apiId: String(item.pageid || `api_${idx}_${Date.now()}`),
+        name: item.title,
+        imageUrl,
+        ingredients:
+          item.extract || 'Натуральный безалкогольный напиток на основе очищенной воды.',
+        category,
+        ratio,
+        icon,
+        color,
+        bgColor,
+      };
+    })
+  );
+
+  return results;
 }

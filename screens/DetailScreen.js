@@ -16,6 +16,7 @@ import AppButton from '../components/ui/AppButton';
 import AppInput from '../components/ui/AppInput';
 import AppBottomSheet from '../components/ui/AppBottomSheet';
 
+// Локальные фотографии напитков из папки assets (используются для записей в дневнике)
 const LOCAL_PHOTOS = {
   Вода: require('../assets/water.jpg'),
   Кофе: require('../assets/coffee.jpg'),
@@ -23,25 +24,27 @@ const LOCAL_PHOTOS = {
 };
 
 export default function DetailScreen({ route, navigation }) {
-  // Принимаем либо drinkId из локального списка, либо apiDrink, переданный после запроса к API
+  // Получаем параметры, переданные с предыдущего экрана:
+  // drinkId — если открыли запись из дневника, apiDrink — если открыли напиток из поиска API
   const { drinkId, apiDrink } = route.params || {};
 
-  const drink = useWaterStore((state) =>
-    state.drinks.find((item) => item.id === drinkId)
-  );
+  // Достаём нужную запись и CRUD-функции (создание, изменение, удаление) из Zustand
+  const drink = useWaterStore((state) => state.drinks.find((item) => item.id === drinkId));
   const addDrink = useWaterStore((state) => state.addDrink);
   const updateDrink = useWaterStore((state) => state.updateDrink);
   const deleteDrink = useWaterStore((state) => state.deleteDrink);
   const isLoading = useWaterStore((state) => state.isLoading);
 
+  // Состояния для всплывающего окна редактирования записи
   const [editSheetVisible, setEditSheetVisible] = useState(false);
   const [editVolume, setEditVolume] = useState(drink ? String(drink.volume) : '250');
   const [editNote, setEditNote] = useState(drink ? drink.note : '');
 
-  // Режим 1: Отображение напитка, полученного из внешнего Open Food Facts API
+  // =========================================================================
+  // РЕЖИМ 1: Пользователь открыл напиток из поиска по внешнему API
+  // =========================================================================
   if (apiDrink) {
-    const apiPhoto = LOCAL_PHOTOS[apiDrink.category] || LOCAL_PHOTOS['Вода'];
-
+    // Функция добавления найденного в API напитка в ежедневный дневник
     const handleAddFromApi = async () => {
       await addDrink({
         name: apiDrink.name,
@@ -52,45 +55,34 @@ export default function DetailScreen({ route, navigation }) {
         icon: apiDrink.icon,
         color: apiDrink.color,
         bgColor: apiDrink.bgColor,
-        note: `Из API (${apiDrink.brand}) • ${apiDrink.kcal} ккал/100мл`,
-        source: 'Open Food Facts API',
+        note: 'Добавлено из справочника API',
+        source: 'Внешний API',
       });
+      // Возвращаемся на вкладку «Сегодня»
       navigation.navigate('MainTabs', { screen: 'Today' });
     };
 
     return (
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.scroll}>
-          <Image source={apiPhoto} style={styles.photo} />
-
+          {/* Карточка с названием и категорией напитка */}
           <AppCard style={styles.mainCard}>
             <View style={[styles.iconBox, { backgroundColor: apiDrink.bgColor }]}>
               <Ionicons name={apiDrink.icon} size={28} color={apiDrink.color} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.drinkName}>{apiDrink.name}</Text>
-              <Text style={styles.drinkTime}>Бренд: {apiDrink.brand}</Text>
+              <Text style={styles.drinkTime}>Категория: {apiDrink.category}</Text>
             </View>
           </AppCard>
 
-          <View style={styles.statsRow}>
-            <AppCard style={styles.statCard}>
-              <Text style={styles.statLabel}>Калорийность</Text>
-              <Text style={styles.statValue}>{apiDrink.kcal} ккал</Text>
-            </AppCard>
-            <AppCard style={styles.statCard}>
-              <Text style={styles.statLabel}>Коэф. воды</Text>
-              <Text style={[styles.statValue, { color: COLORS.primary }]}>
-                {Math.round(apiDrink.ratio * 100)}%
-              </Text>
-            </AppCard>
-          </View>
-
+          {/* Карточка с описанием, полученным от сервера API */}
           <AppCard style={styles.sectionCard}>
-            <Text style={styles.statLabel}>Состав (из внешнего API)</Text>
+            <Text style={styles.statLabel}>Описание напитка (из API)</Text>
             <Text style={styles.bodyText}>{apiDrink.ingredients}</Text>
           </AppCard>
 
+          {/* Кнопка сохранения напитка в дневник */}
           <AppButton
             title="Добавить 250 мл в дневник"
             leftIcon="add-circle-outline"
@@ -102,30 +94,32 @@ export default function DetailScreen({ route, navigation }) {
     );
   }
 
-  // Режим 2: Отображение обычной записи из дневника
+  // =========================================================================
+  // РЕЖИМ 2: Пользователь открыл свою запись из дневника (с фото из assets)
+  // =========================================================================
   if (!drink) {
     return (
       <SafeAreaView style={styles.container}>
-        <Text style={styles.emptyText}>Запись не найдена или была удалена</Text>
+        <Text style={styles.emptyText}>Запись не найдена</Text>
       </SafeAreaView>
     );
   }
 
+  // Выбираем фотографию из папки assets в зависимости от категории напитка
   const photoSource = LOCAL_PHOTOS[drink.category] || LOCAL_PHOTOS['Вода'];
 
+  // Функция сохранения отредактированного объёма и заметки (запрос PATCH на сервер)
   const handleSaveEdit = async () => {
     const ml = parseInt(editVolume, 10);
     if (!ml || ml <= 0) {
       Alert.alert('Ошибка', 'Введите корректный объём');
       return;
     }
-    await updateDrink(drink.id, {
-      volume: ml,
-      note: editNote.trim() || drink.note,
-    });
+    await updateDrink(drink.id, { volume: ml, note: editNote.trim() || drink.note });
     setEditSheetVisible(false);
   };
 
+  // Функция удаления записи с подтверждением (запрос DELETE на сервер)
   const handleDelete = () => {
     Alert.alert('Удалить запись?', 'Объём будет вычтен из дневной статистики.', [
       { text: 'Отмена', style: 'cancel' },
@@ -143,8 +137,10 @@ export default function DetailScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
+        {/* Локальная фотография напитка из папки assets */}
         <Image source={photoSource} style={styles.photo} />
 
+        {/* Название напитка и время добавления */}
         <AppCard style={styles.mainCard}>
           <View style={[styles.iconBox, { backgroundColor: drink.bgColor }]}>
             <Ionicons name={drink.icon} size={28} color={drink.color} />
@@ -155,6 +151,7 @@ export default function DetailScreen({ route, navigation }) {
           </View>
         </AppCard>
 
+        {/* Две карточки: общий объём и объём, зачтённый с учётом коэффициента */}
         <View style={styles.statsRow}>
           <AppCard style={styles.statCard}>
             <Text style={styles.statLabel}>Объём напитка</Text>
@@ -168,46 +165,13 @@ export default function DetailScreen({ route, navigation }) {
           </AppCard>
         </View>
 
+        {/* Карточка с заметкой */}
         <AppCard style={styles.sectionCard}>
           <Text style={styles.statLabel}>Заметка</Text>
-          <Text style={styles.bodyText}>{drink.note}</Text>
+          <Text style={styles.bodyText}>{drink.note || 'Без заметки'}</Text>
         </AppCard>
 
-        {drink.location && (
-          <AppCard style={styles.sectionCard}>
-            <Text style={styles.statLabel}>Место приёма и GPS-координаты</Text>
-            <Text style={styles.boldText}>{drink.location.placeName}</Text>
-            <Text style={styles.bodyText}>{drink.location.address}</Text>
-            <Text style={styles.coordText}>
-              GPS: {drink.location.coordinates.latitude}, {drink.location.coordinates.longitude}
-            </Text>
-          </AppCard>
-        )}
-
-        {drink.userInfo && (
-          <AppCard style={styles.sectionCard}>
-            <Text style={styles.statLabel}>Контакты и источник</Text>
-            <Text style={styles.boldText}>{drink.userInfo.fullName}</Text>
-            <Text style={styles.bodyText}>{drink.userInfo.phone}</Text>
-            <Text style={styles.coordText}>Способ записи: {drink.userInfo.source}</Text>
-          </AppCard>
-        )}
-
-        {drink.statusHistory && (
-          <AppCard style={styles.sectionCard}>
-            <Text style={styles.statLabel}>История изменений статуса</Text>
-            {drink.statusHistory.map((h, i) => (
-              <View key={i} style={styles.historyRow}>
-                <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.bodyText}>{h.label}</Text>
-                  <Text style={styles.coordText}>{h.timestamp}</Text>
-                </View>
-              </View>
-            ))}
-          </AppCard>
-        )}
-
+        {/* Кнопка открытия окна редактирования */}
         <AppButton
           title="Редактировать запись"
           variant="secondary"
@@ -220,6 +184,7 @@ export default function DetailScreen({ route, navigation }) {
           style={{ marginBottom: 10 }}
         />
 
+        {/* Кнопка удаления записи */}
         <AppButton
           title="Удалить запись"
           variant="danger"
@@ -229,6 +194,7 @@ export default function DetailScreen({ route, navigation }) {
         />
       </ScrollView>
 
+      {/* Всплывающая панель (BottomSheet) для редактирования записи */}
       <AppBottomSheet
         visible={editSheetVisible}
         onClose={() => setEditSheetVisible(false)}
@@ -267,8 +233,5 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginBottom: 6 },
   statValue: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary },
   sectionCard: { marginBottom: 12 },
-  boldText: { fontSize: SIZES.body, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 2 },
   bodyText: { fontSize: SIZES.body, color: COLORS.textPrimary },
-  coordText: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
-  historyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 8 },
 });

@@ -1,153 +1,171 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { MOCK_DRINKS } from '../constants/mockDrinks';
-// Импортируем функции запросов к внешнему API из services/apiService.js
+import { db } from '../services/supabaseClient';
+import { useAuthStore } from './useAuthStore';
 import { fetchWeatherHydrationTip, searchDrinksFromApi } from '../services/apiService';
 
-const CATEGORY_PHOTOS = {
-  Вода: require('../assets/water.jpg'),
-  Кофе: require('../assets/coffee.jpg'),
-  Чай: require('../assets/green tea.jpg'),
-};
+// Переводим строку из базы Supabase в понятный формат для экранов
+const formatDrink = (row) => ({
+  id: String(row.id),
+  name: row.name,
+  category: row.category,
+  day: row.day,
+  time: row.time,
+  volume: row.volume,
+  effectiveVolume: row.effective_volume,
+  ratio: Number(row.ratio || 1),
+  icon: row.icon || 'water',
+  color: row.color || '#0284C7',
+  bgColor: row.bg_color || '#E0F2FE',
+  note: row.note || '',
+  userInfo: {
+    fullName: useAuthStore.getState().user?.name || 'Пользователь',
+    phone: '+7 (965) 322-36-17',
+    email: row.user_email,
+    source: row.source || 'Supabase',
+  },
+  location: {
+    placeName: 'Дом (Бирюлёво Восточное)',
+    address: 'г. Москва, ул. Липецкая, д. 36/20',
+    coordinates: { latitude: 55.5882, longitude: 37.6745 },
+  },
+  statusHistory: [
+    { status: 'completed', label: 'Сохранено в базе Supabase', timestamp: row.time },
+  ],
+});
 
 export const useWaterStore = create(
   persist(
     (set, get) => ({
       drinks: [],
       isLoading: false,
-      isInitialized: false,
 
-      // Новые состояния для работы с внешним API (День 6)
-      weatherTip: null,     // Данные о погоде и совет по гидратации из Open-Meteo API
-      apiDrinks: [],        // Результаты поиска напитков из Open Food Facts API
-      isApiLoading: false,  // Индикатор выполнения HTTP-запроса
-      apiError: null,       // Сообщение об ошибке, если запрос не удался
+      // Состояния для внешних API (погода и поиск напитков)
+      weatherTip: null,
+      apiDrinks: [],
+      clearApiDrinks: () => set({ apiDrinks: [], apiError: null }),
+      isApiLoading: false,
+      apiError: null,
 
-      // Экшен 1: Получение погоды и рекомендации по воде из Open-Meteo API
       loadWeatherTip: async () => {
         set({ isApiLoading: true, apiError: null });
         try {
           const tip = await fetchWeatherHydrationTip();
           set({ weatherTip: tip, isApiLoading: false });
-        } catch (error) {
-          set({
-            isApiLoading: false,
-            apiError: 'Не удалось загрузить данные погоды (проверьте интернет)',
-          });
+        } catch (e) {
+          set({ isApiLoading: false, apiError: 'Не удалось загрузить погоду' });
         }
       },
 
-      // Экшен 2: Поиск напитков во внешнем справочнике Open Food Facts API
       searchApiDrinks: async (query) => {
         set({ isApiLoading: true, apiError: null });
         try {
           const results = await searchDrinksFromApi(query);
           set({ apiDrinks: results, isApiLoading: false });
-        } catch (error) {
-          set({
-            isApiLoading: false,
-            apiError: `Ошибка API: ${error.message}`,
-          });
+        } catch (e) {
+          set({ isApiLoading: false, apiError: 'Ошибка поиска в API' });
         }
       },
 
-      // Загрузка начальных 32 мок-записей
+      // 1. READ: Загрузить напитки пользователя из Supabase
       fetchDrinks: async () => {
-        if (get().drinks.length >= 10) {
-          return;
-        }
+        const email = useAuthStore.getState().user?.email;
+        if (!email) return;
+
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        set({
-          drinks: MOCK_DRINKS,
-          isLoading: false,
-          isInitialized: true,
-        });
+        try {
+          const rows = await db.get('water_drinks', {
+            user_email: `eq.${email}`,
+            order: 'id.desc',
+          });
+          set({ drinks: rows.map(formatDrink), isLoading: false });
+        } catch (e) {
+          set({ isLoading: false });
+        }
       },
 
-      // Добавление новой записи (включая напитки, полученные из внешнего API)
-      addDrink: async (newDrinkData) => {
+      // 2. CREATE: Добавить новый напиток в Supabase
+      addDrink: async (item) => {
+        const email = useAuthStore.getState().user?.email || 'guest@mail.ru';
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 250));
 
         const now = new Date();
-        const hour = String(now.getHours()).padStart(2, '0');
-        const minute = String(now.getMinutes()).padStart(2, '0');
-        const todayDay = now.getDate();
+        const timeStr = `Сегодня • ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-        const createdItem = {
-          id: `drink_${Date.now()}`,
-          day: todayDay,
-          time: `Сегодня • ${hour}:${minute}`,
-          status: 'completed',
-          priority: newDrinkData.priority || 'high',
-          photo: CATEGORY_PHOTOS[newDrinkData.category] || CATEGORY_PHOTOS['Вода'],
-          userInfo: {
-            fullName: 'Анастасия Кузнецова',
-            phone: '+7 (965) 322-36-17',
-            email: '9653223617alex@gmail.com',
-            source: newDrinkData.source || 'Ручной ввод',
-          },
-          location: {
-            placeName: 'Дом (Бирюлёво Восточное)',
-            address: 'г. Москва, ул. Липецкая, д. 36/20',
-            coordinates: { latitude: 55.5882, longitude: 37.6745 },
-          },
-          statusHistory: [
-            {
-              status: 'completed',
-              label: 'Добавлено в дневник',
-              timestamp: `${todayDay}.12.2026 ${hour}:${minute}`,
-            },
-          ],
-          ...newDrinkData,
-        };
+        try {
+          const savedRow = await db.add('water_drinks', {
+            user_email: email,
+            name: item.name,
+            category: item.category,
+            day: now.getDate(),
+            time: timeStr,
+            volume: item.volume,
+            effective_volume: item.effectiveVolume,
+            ratio: item.ratio || 1,
+            icon: item.icon || 'water',
+            color: item.color || '#0284C7',
+            bg_color: item.bgColor || '#E0F2FE',
+            note: item.note || '',
+            source: item.source || 'Облако Supabase',
+          });
 
-        set((state) => ({
-          drinks: [createdItem, ...state.drinks],
-          isLoading: false,
-        }));
+          set((state) => ({
+            drinks: [formatDrink(savedRow), ...state.drinks],
+            isLoading: false,
+          }));
+        } catch (e) {
+          set({ isLoading: false });
+        }
       },
 
-      // Редактирование записи
-      updateDrink: async (id, updatedFields) => {
+      // 3. UPDATE: Изменить объём и заметку напитка в Supabase
+      updateDrink: async (id, fields) => {
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        const old = get().drinks.find((d) => d.id === id);
+        if (!old) return set({ isLoading: false });
 
-        set((state) => ({
-          drinks: state.drinks.map((item) => {
-            if (item.id !== id) return item;
-            const nextVolume = updatedFields.volume ?? item.volume;
-            const nextEffective = Math.round(nextVolume * (item.ratio || 1));
-            return {
-              ...item,
-              ...updatedFields,
-              volume: nextVolume,
-              effectiveVolume: nextEffective,
-            };
-          }),
-          isLoading: false,
-        }));
+        const volume = fields.volume ?? old.volume;
+        const effectiveVolume = Math.round(volume * (old.ratio || 1));
+        const note = fields.note ?? old.note;
+
+        try {
+          await db.edit(
+            'water_drinks',
+            { id: `eq.${id}` },
+            { volume, effective_volume: effectiveVolume, note }
+          );
+
+          set((state) => ({
+            drinks: state.drinks.map((d) =>
+              d.id === id ? { ...d, volume, effectiveVolume, note } : d
+            ),
+            isLoading: false,
+          }));
+        } catch (e) {
+          set({ isLoading: false });
+        }
       },
 
-      // Удаление записи
+      // 4. DELETE: Удалить напиток из Supabase
       deleteDrink: async (id) => {
         set({ isLoading: true });
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        set((state) => ({
-          drinks: state.drinks.filter((item) => item.id !== id),
-          isLoading: false,
-        }));
+        try {
+          await db.remove('water_drinks', { id: `eq.${id}` });
+          set((state) => ({
+            drinks: state.drinks.filter((d) => d.id !== id),
+            isLoading: false,
+          }));
+        } catch (e) {
+          set({ isLoading: false });
+        }
       },
     }),
     {
       name: 'aquabalance-water-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      // Не сохраняем временные индикаторы загрузки в офлайн-память
       partialize: (state) => ({
         drinks: state.drinks,
-        isInitialized: state.isInitialized,
         weatherTip: state.weatherTip,
       }),
     }

@@ -1,50 +1,49 @@
 import { create } from 'zustand';
-// Подключаем middleware persist для автоматического сохранения состояния на диск устройства
 import { persist, createJSONStorage } from 'zustand/middleware';
-// Подключаем локальное офлайн-хранилище AsyncStorage
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { db } from '../services/supabaseClient';
 
-/**
- * Глобальное хранилище пользователя и авторизации (Zustand + Persist)
- */
+// Простое хранилище профиля и авторизации пользователя
 export const useAuthStore = create(
   persist(
-    (set) => ({
-      // Состояние авторизации и профиль пользователя
+    (set, get) => ({
       isAuthenticated: false,
       user: {
         name: 'Анастасия Кузнецова',
         email: '9653223617alex@gmail.com',
-        phone: '+7 (965) 322-36-17',
         avatar: 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg',
       },
-      dailyGoal: 2200,        // Целевая дневная норма воды (мл)
-      remindersEnabled: true, // Включены ли напоминания
+      dailyGoal: 2200,
+      remindersEnabled: true,
 
-      // Экшен входа / регистрации: сохраняет имя, почту и переводит флаг в true
-      login: (email, name) =>
+      // Сохраняем данные вошедшего пользователя в память приложения
+      setUserSession: (name, email, goal) =>
         set((state) => ({
           isAuthenticated: true,
-          user: {
-            ...state.user,
-            email: email.trim(),
-            name: name && name.trim() ? name.trim() : state.user.name,
-          },
+          user: { ...state.user, name, email },
+          dailyGoal: goal || 2200,
         })),
 
-      // Экшен выхода из аккаунта
+      // Выход из аккаунта
       logout: () => set({ isAuthenticated: false }),
 
-      // Экшен изменения дневной нормы воды
-      setDailyGoal: (newGoal) => set({ dailyGoal: newGoal }),
+      // Изменение дневной нормы воды (обновляется и в телефоне, и в Supabase)
+      setDailyGoal: async (newGoal) => {
+        set({ dailyGoal: newGoal });
+        const email = get().user?.email;
+        if (email) {
+          try {
+            await db.edit('app_users', { email: `eq.${email}` }, { daily_goal: newGoal });
+          } catch (e) {}
+        }
+      },
 
-      // Экшен переключения тумблера напоминаний
       toggleReminders: () =>
         set((state) => ({ remindersEnabled: !state.remindersEnabled })),
     }),
     {
-      name: 'aquabalance-auth-storage', // Уникальный ключ в памяти телефона
-      storage: createJSONStorage(() => AsyncStorage), // Указываем движок хранения AsyncStorage
+      name: 'aquabalance-auth-storage',
+      storage: createJSONStorage(() => AsyncStorage),
     }
   )
 );

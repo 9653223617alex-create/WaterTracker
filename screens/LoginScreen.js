@@ -12,48 +12,99 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/theme';
-// Импортируем глобальное хранилище пользователя Zustand
+import { db } from '../services/supabaseClient';
 import { useAuthStore } from '../store/useAuthStore';
 import AppInput from '../components/ui/AppInput';
 import AppButton from '../components/ui/AppButton';
 
 export default function LoginScreen({ navigation }) {
+  // Переключатель: false = Вход, true = Регистрация
   const [isRegister, setIsRegister] = useState(false);
+
+  // Поля формы
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  // Ошибки полей и состояния загрузки
   const [errors, setErrors] = useState({});
-  const [isLoading, setIsLoading] = useState(false);
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  // Достаём функцию login из Zustand-стора
-  const login = useAuthStore((state) => state.login);
+  // Функция сохранения сессии в Zustand
+  const setUserSession = useAuthStore((state) => state.setUserSession);
 
-  const handleSwitchMode = (registerMode) => {
-    setIsRegister(registerMode);
-    setErrors({});
-  };
-
+  // Проверка правильности заполнения полей
   const validateForm = () => {
     const newErrors = {};
     if (isRegister && !name.trim()) newErrors.name = 'Введите ваше имя';
-    if (!email.trim()) newErrors.email = 'Введите электронную почту';
-    else if (!email.includes('@')) newErrors.email = 'Почта должна содержать символ @';
+    if (!email.trim()) newErrors.email = 'Введите Email';
+    else if (!email.includes('@')) newErrors.email = 'Некорректный Email';
     if (!password) newErrors.password = 'Введите пароль';
-    else if (password.length < 6) newErrors.password = 'Пароль должен содержать минимум 6 символов';
+    else if (password.length < 6) newErrors.password = 'Минимум 6 символов';
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
+  // Главная функция входа и регистрации через облачную БД Supabase
+  const handleSubmit = async () => {
     if (!validateForm()) return;
-    setIsLoading(true);
 
-    // Имитация сетевого запроса (1000 мс) с последующим сохранением в Zustand + AsyncStorage
-    setTimeout(() => {
-      login(email, isRegister ? name : '');
-      setIsLoading(false);
-      navigation.replace('MainTabs');
-    }, 1000);
+    setLoading(true);
+    setServerError('');
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    try {
+      if (isRegister) {
+        // 1. РЕГИСТРАЦИЯ: проверяем, нет ли уже такого Email в таблице app_users
+        const existingUsers = await db.get('app_users', {
+          email: `eq.${cleanEmail}`,
+        });
+
+        if (existingUsers.length > 0) {
+          setServerError('Этот Email уже зарегистрирован. Перейдите во вкладку «Вход»');
+          setLoading(false);
+          return;
+        }
+
+        // 2. Создаём нового пользователя в базе Supabase
+        const createdUser = await db.add('app_users', {
+          name: name.trim(),
+          email: cleanEmail,
+          password: password,
+          daily_goal: 2200,
+        });
+
+        // 3. Сохраняем профиль и переходим на главный экран
+        setUserSession(createdUser.name, createdUser.email, createdUser.daily_goal);
+        setLoading(false);
+        navigation.replace('MainTabs');
+      } else {
+        // 1. ВХОД: ищем пользователя в таблице app_users по Email и паролю
+        const foundUsers = await db.get('app_users', {
+          email: `eq.${cleanEmail}`,
+          password: `eq.${password}`,
+        });
+
+        if (foundUsers.length === 0) {
+          setServerError('Неверный Email или пароль. Если вы впервые — нажмите «Регистрация»');
+          setLoading(false);
+          return;
+        }
+
+        // 2. Сохраняем найденный профиль и переходим на главный экран
+        const user = foundUsers[0];
+        setUserSession(user.name, user.email, user.daily_goal);
+        setLoading(false);
+        navigation.replace('MainTabs');
+      }
+    } catch (error) {
+      // Показываем понятную причину, если пропал интернет или ответил сервер
+      setServerError('Ошибка соединения с сервером: ' + (error.message || 'проверьте интернет'));
+      setLoading(false);
+    }
   };
 
   return (
@@ -63,37 +114,45 @@ export default function LoginScreen({ navigation }) {
         style={{ flex: 1 }}
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          {/* Заголовок */}
           <View style={styles.headerBlock}>
             <Image source={require('../assets/icon.png')} style={styles.logo} />
             <Text style={styles.appTitle}>АкваБаланс</Text>
             <Text style={styles.appSubtitle}>Умный трекер ежедневного водного баланса</Text>
           </View>
 
+          {/* Вкладки Вход / Регистрация */}
           <View style={styles.switcherContainer}>
             <TouchableOpacity
               style={[styles.switchTab, !isRegister && styles.switchTabActive]}
-              onPress={() => handleSwitchMode(false)}
+              onPress={() => {
+                setIsRegister(false);
+                setErrors({});
+                setServerError('');
+              }}
             >
               <Text style={[styles.switchText, !isRegister && styles.switchTextActive]}>Вход</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.switchTab, isRegister && styles.switchTabActive]}
-              onPress={() => handleSwitchMode(true)}
+              onPress={() => {
+                setIsRegister(true);
+                setErrors({});
+                setServerError('');
+              }}
             >
               <Text style={[styles.switchText, isRegister && styles.switchTextActive]}>Регистрация</Text>
             </TouchableOpacity>
           </View>
 
+          {/* Поля ввода */}
           <View style={styles.formBlock}>
             {isRegister && (
               <AppInput
                 label="Имя пользователя"
                 icon="person-outline"
                 value={name}
-                onChangeText={(text) => {
-                  setName(text);
-                  if (errors.name) setErrors({ ...errors, name: null });
-                }}
+                onChangeText={setName}
                 placeholder="Например: Анастасия"
                 error={errors.name}
               />
@@ -103,10 +162,7 @@ export default function LoginScreen({ navigation }) {
               label="Email"
               icon="mail-outline"
               value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                if (errors.email) setErrors({ ...errors, email: null });
-              }}
+              onChangeText={setEmail}
               placeholder="example@mail.ru"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -118,21 +174,26 @@ export default function LoginScreen({ navigation }) {
               icon="lock-closed-outline"
               isPassword
               value={password}
-              onChangeText={(text) => {
-                setPassword(text);
-                if (errors.password) setErrors({ ...errors, password: null });
-              }}
+              onChangeText={setPassword}
               placeholder="Минимум 6 символов"
               error={errors.password}
             />
           </View>
 
+          {/* Красная подсказка, если сервер вернул ошибку */}
+          {serverError ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle-outline" size={20} color="#DC2626" />
+              <Text style={styles.errorBannerText}>{serverError}</Text>
+            </View>
+          ) : null}
+
           <View style={styles.infoBox}>
-            <Ionicons name="information-circle-outline" size={20} color={colors.PRIMARY} />
+            <Ionicons name="cloud-done-outline" size={20} color={colors.PRIMARY} />
             <Text style={styles.infoText}>
               {isRegister
-                ? 'После регистрации вы сможете настроить свою дневную норму воды в профиле.'
-                : 'Для входа укажите любой корректный email (с @) и пароль от 6 символов.'}
+                ? 'Ваш аккаунт сохранится в облачной базе данных Supabase.'
+                : 'Войдите под своим аккаунтом, чтобы загрузить записи из облака.'}
             </Text>
           </View>
 
@@ -140,7 +201,7 @@ export default function LoginScreen({ navigation }) {
             title={isRegister ? 'Зарегистрироваться' : 'Войти'}
             variant="primary"
             size="lg"
-            loading={isLoading}
+            loading={loading}
             onPress={handleSubmit}
           />
         </ScrollView>
@@ -162,6 +223,8 @@ const styles = StyleSheet.create({
   switchText: { fontSize: 14, fontWeight: '600', color: colors.TEXT_SECONDARY },
   switchTextActive: { color: colors.PRIMARY },
   formBlock: { marginBottom: 4 },
+  errorBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FEE2E2', borderRadius: 12, padding: 12, marginBottom: 14, gap: 8 },
+  errorBannerText: { flex: 1, fontSize: 13, color: '#B91C1C', fontWeight: '500' },
   infoBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.PRIMARY_LIGHT, borderRadius: 12, padding: 12, marginBottom: 20, gap: 10 },
   infoText: { flex: 1, fontSize: 13, color: colors.TEXT_PRIMARY, lineHeight: 18 },
 });
