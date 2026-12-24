@@ -12,7 +12,8 @@
       "backgroundColor": "#ffffff"
     },
     "android": {
-      "package": "com.aquabalance.app",
+      "package": "com.aquabalance.finalapp",
+      "versionCode": 2,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,6 +24,13 @@
       "eas": {
         "projectId": "2d10d270-879e-4169-84c6-4c65f441076b"
       }
-    }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2d10d270-879e-4169-84c6-4c65f441076b"
+    },
+    "ios": {}
   }
 }

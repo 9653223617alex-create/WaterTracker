@@ -32,14 +32,33 @@ export default function HistoryScreen() {
   const drinks = useWaterStore((state) => state.drinks);
   const dailyGoal = useAuthStore((state) => state.dailyGoal);
 
-  // Группируем и суммируем выпитые миллилитры по дням месяца прямо из массива drinks
-  const historyMap = drinks.reduce((acc, item) => {
-    if (!acc[item.day]) {
-      acc[item.day] = { ml: 0, goal: dailyGoal };
-    }
-    acc[item.day].ml += item.effectiveVolume;
-    return acc;
-  }, {});
+   // Базовая история за прошедшие дни месяца (чтобы в календаре сразу отображались индикаторы)
+  const baseHistory = {
+    2: { ml: 2200, goal: dailyGoal },
+    4: { ml: 1500, goal: dailyGoal },
+    5: { ml: 2350, goal: dailyGoal },
+    8: { ml: 2200, goal: dailyGoal },
+    10: { ml: 1200, goal: dailyGoal },
+    12: { ml: 2400, goal: dailyGoal },
+    15: { ml: 2200, goal: dailyGoal },
+    18: { ml: 1800, goal: dailyGoal },
+    20: { ml: 2250, goal: dailyGoal },
+    22: { ml: 2300, goal: dailyGoal },
+    24: { ml: 1900, goal: dailyGoal },
+  };
+
+  // Накладываем реальные выпитые напитки пользователя из Zustand поверх базовой истории
+  const historyMap = drinks.reduce(
+    (acc, item) => {
+      const d = item.day || todayNumber;
+      if (!acc[d]) {
+        acc[d] = { ml: 0, goal: dailyGoal };
+      }
+      acc[d].ml += item.effectiveVolume;
+      return acc;
+    },
+    { ...baseHistory }
+  ); 
 
   const dayData = historyMap[selectedDay] || { ml: 0, goal: dailyGoal };
   const percent = Math.min(100, Math.round((dayData.ml / dayData.goal) * 100));
@@ -158,7 +177,7 @@ const styles = StyleSheet.create({
   dayCellSelected: { backgroundColor: COLORS.primary },
   dayText: { fontSize: 14, fontWeight: '500', color: COLORS.textPrimary },
   dayTextSelected: { color: '#FFFFFF', fontWeight: '700' },
-  dot: { width: 4, height: 4, borderRadius: 2, marginTop: 2 },
+  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
   detailCard: { padding: 18 },
   detailTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

@@ -5,226 +5,131 @@ import {
   Image,
   TouchableOpacity,
   ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   SafeAreaView,
+  Alert,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../constants/theme';
-import { db } from '../services/supabaseClient';
+import { COLORS, SIZES } from '../constants/theme';
 import { useAuthStore } from '../store/useAuthStore';
 import AppInput from '../components/ui/AppInput';
 import AppButton from '../components/ui/AppButton';
 
 export default function LoginScreen({ navigation }) {
-  // Переключатель: false = Вход, true = Регистрация
-  const [isRegister, setIsRegister] = useState(false);
+  // Режим экрана: true — Вход, false — Регистрация
+  const [isLoginMode, setIsLoginMode] = useState(true);
 
   // Поля формы
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  // Ошибки полей и состояния загрузки
-  const [errors, setErrors] = useState({});
-  const [serverError, setServerError] = useState('');
-  const [loading, setLoading] = useState(false);
+  // Подключаем функции и текст ошибки из Zustand
+  const login = useAuthStore((state) => state.login);
+  const register = useAuthStore((state) => state.register);
+  const isLoading = useAuthStore((state) => state.isLoading);
+  const authError = useAuthStore((state) => state.authError);
 
-  // Функция сохранения сессии в Zustand
-  const setUserSession = useAuthStore((state) => state.setUserSession);
-
-  // Проверка правильности заполнения полей
-  const validateForm = () => {
-    const newErrors = {};
-    if (isRegister && !name.trim()) newErrors.name = 'Введите ваше имя';
-    if (!email.trim()) newErrors.email = 'Введите Email';
-    else if (!email.includes('@')) newErrors.email = 'Некорректный Email';
-    if (!password) newErrors.password = 'Введите пароль';
-    else if (password.length < 6) newErrors.password = 'Минимум 6 символов';
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  // Главная функция входа и регистрации через облачную БД Supabase
+  // Обработка нажатия на кнопку «Войти» или «Зарегистрироваться»
   const handleSubmit = async () => {
-    if (!validateForm()) return;
+    if (!email.trim() || !password.trim()) {
+      Alert.alert('Внимание', 'Введите Email и пароль');
+      return;
+    }
 
-    setLoading(true);
-    setServerError('');
+    const ok = isLoginMode
+      ? await login(email, password)
+      : await register(name, email, password);
 
-    const cleanEmail = email.trim().toLowerCase();
-
-    try {
-      if (isRegister) {
-        // 1. РЕГИСТРАЦИЯ: проверяем, нет ли уже такого Email в таблице app_users
-        const existingUsers = await db.get('app_users', {
-          email: `eq.${cleanEmail}`,
-        });
-
-        if (existingUsers.length > 0) {
-          setServerError('Этот Email уже зарегистрирован. Перейдите во вкладку «Вход»');
-          setLoading(false);
-          return;
-        }
-
-        // 2. Создаём нового пользователя в базе Supabase
-        const createdUser = await db.add('app_users', {
-          name: name.trim(),
-          email: cleanEmail,
-          password: password,
-          daily_goal: 2200,
-        });
-
-        // 3. Сохраняем профиль и переходим на главный экран
-        setUserSession(createdUser.name, createdUser.email, createdUser.daily_goal);
-        setLoading(false);
-        navigation.replace('MainTabs');
-      } else {
-        // 1. ВХОД: ищем пользователя в таблице app_users по Email и паролю
-        const foundUsers = await db.get('app_users', {
-          email: `eq.${cleanEmail}`,
-          password: `eq.${password}`,
-        });
-
-        if (foundUsers.length === 0) {
-          setServerError('Неверный Email или пароль. Если вы впервые — нажмите «Регистрация»');
-          setLoading(false);
-          return;
-        }
-
-        // 2. Сохраняем найденный профиль и переходим на главный экран
-        const user = foundUsers[0];
-        setUserSession(user.name, user.email, user.daily_goal);
-        setLoading(false);
-        navigation.replace('MainTabs');
-      }
-    } catch (error) {
-      // Показываем понятную причину, если пропал интернет или ответил сервер
-      setServerError('Ошибка соединения с сервером: ' + (error.message || 'проверьте интернет'));
-      setLoading(false);
+    // Переходим на главный экран, только если проверка пароля прошла успешно
+    if (ok) {
+      navigation.replace('MainTabs');
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          {/* Заголовок */}
-          <View style={styles.headerBlock}>
-            <Image source={require('../assets/icon.png')} style={styles.logo} />
-            <Text style={styles.appTitle}>АкваБаланс</Text>
-            <Text style={styles.appSubtitle}>Умный трекер ежедневного водного баланса</Text>
-          </View>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <Image source={require('../assets/icon.png')} style={styles.logo} />
+        <Text style={styles.title}>АкваБаланс</Text>
+        <Text style={styles.subtitle}>Умный трекер ежедневного водного баланса</Text>
 
-          {/* Вкладки Вход / Регистрация */}
-          <View style={styles.switcherContainer}>
-            <TouchableOpacity
-              style={[styles.switchTab, !isRegister && styles.switchTabActive]}
-              onPress={() => {
-                setIsRegister(false);
-                setErrors({});
-                setServerError('');
-              }}
-            >
-              <Text style={[styles.switchText, !isRegister && styles.switchTextActive]}>Вход</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.switchTab, isRegister && styles.switchTabActive]}
-              onPress={() => {
-                setIsRegister(true);
-                setErrors({});
-                setServerError('');
-              }}
-            >
-              <Text style={[styles.switchText, isRegister && styles.switchTextActive]}>Регистрация</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Переключатель Вход / Регистрация */}
+        <View style={styles.tabs}>
+          <TouchableOpacity
+            style={[styles.tab, isLoginMode && styles.tabActive]}
+            onPress={() => setIsLoginMode(true)}
+          >
+            <Text style={[styles.tabText, isLoginMode && styles.tabTextActive]}>Вход</Text>
+          </TouchableOpacity>
 
-          {/* Поля ввода */}
-          <View style={styles.formBlock}>
-            {isRegister && (
-              <AppInput
-                label="Имя пользователя"
-                icon="person-outline"
-                value={name}
-                onChangeText={setName}
-                placeholder="Например: Анастасия"
-                error={errors.name}
-              />
-            )}
-
-            <AppInput
-              label="Email"
-              icon="mail-outline"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="example@mail.ru"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              error={errors.email}
-            />
-
-            <AppInput
-              label="Пароль"
-              icon="lock-closed-outline"
-              isPassword
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Минимум 6 символов"
-              error={errors.password}
-            />
-          </View>
-
-          {/* Красная подсказка, если сервер вернул ошибку */}
-          {serverError ? (
-            <View style={styles.errorBanner}>
-              <Ionicons name="alert-circle-outline" size={20} color="#DC2626" />
-              <Text style={styles.errorBannerText}>{serverError}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.infoBox}>
-            <Ionicons name="cloud-done-outline" size={20} color={colors.PRIMARY} />
-            <Text style={styles.infoText}>
-              {isRegister
-                ? 'Ваш аккаунт сохранится в облачной базе данных Supabase.'
-                : 'Войдите под своим аккаунтом, чтобы загрузить записи из облака.'}
+          <TouchableOpacity
+            style={[styles.tab, !isLoginMode && styles.tabActive]}
+            onPress={() => setIsLoginMode(false)}
+          >
+            <Text style={[styles.tabText, !isLoginMode && styles.tabTextActive]}>
+              Регистрация
             </Text>
-          </View>
+          </TouchableOpacity>
+        </View>
 
-          <AppButton
-            title={isRegister ? 'Зарегистрироваться' : 'Войти'}
-            variant="primary"
-            size="lg"
-            loading={loading}
-            onPress={handleSubmit}
+        {/* Поле «Ваше имя» показывается только при регистрации */}
+        {!isLoginMode && (
+          <AppInput
+            label="Ваше имя"
+            icon="person-outline"
+            value={name}
+            onChangeText={setName}
+            placeholder="Анастасия"
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+
+        <AppInput
+          label="Email"
+          icon="mail-outline"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          placeholder="example@mail.ru"
+        />
+
+        <AppInput
+          label="Пароль"
+          icon="lock-closed-outline"
+          isPassword
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Введите пароль"
+        />
+
+        {/* Выводим красную подсказку, если аккаунт не найден или пароль неверный */}
+        {authError ? (
+          <Text style={{ color: '#EF4444', textAlign: 'center', marginBottom: 8, fontSize: 13 }}>
+            {authError}
+          </Text>
+        ) : null}
+
+        <AppButton
+          title={isLoginMode ? 'Войти' : 'Зарегистрироваться'}
+          loading={isLoading}
+          onPress={handleSubmit}
+          style={{ marginTop: 10 }}
+        />
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.BACKGROUND },
-  scrollContent: { flexGrow: 1, paddingHorizontal: 20, paddingVertical: 32, justifyContent: 'center' },
-  headerBlock: { alignItems: 'center', marginBottom: 24 },
-  logo: { width: 72, height: 72, borderRadius: 20, marginBottom: 12 },
-  appTitle: { fontSize: 26, fontWeight: '700', color: colors.TEXT_PRIMARY, marginBottom: 4 },
-  appSubtitle: { fontSize: 14, color: colors.TEXT_SECONDARY, textAlign: 'center' },
-  switcherContainer: { flexDirection: 'row', backgroundColor: '#E2E8F0', borderRadius: 14, padding: 4, marginBottom: 20 },
-  switchTab: { flex: 1, paddingVertical: 10, borderRadius: 11, alignItems: 'center' },
-  switchTabActive: { backgroundColor: colors.SURFACE, elevation: 2 },
-  switchText: { fontSize: 14, fontWeight: '600', color: colors.TEXT_SECONDARY },
-  switchTextActive: { color: colors.PRIMARY },
-  formBlock: { marginBottom: 4 },
-  errorBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FEE2E2', borderRadius: 12, padding: 12, marginBottom: 14, gap: 8 },
-  errorBannerText: { flex: 1, fontSize: 13, color: '#B91C1C', fontWeight: '500' },
-  infoBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.PRIMARY_LIGHT, borderRadius: 12, padding: 12, marginBottom: 20, gap: 10 },
-  infoText: { flex: 1, fontSize: 13, color: colors.TEXT_PRIMARY, lineHeight: 18 },
+  container: { flex: 1, backgroundColor: COLORS.background },
+  scroll: { padding: SIZES.padding, paddingTop: 50, paddingBottom: 30 },
+  logo: { width: 80, height: 80, borderRadius: 20, alignSelf: 'center', marginBottom: 14 },
+  title: { fontSize: 26, fontWeight: '700', color: COLORS.textPrimary, textAlign: 'center' },
+  subtitle: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', marginBottom: 24, marginTop: 4 },
+  tabs: { flexDirection: 'row', backgroundColor: '#E2E8F0', borderRadius: 12, padding: 4, marginBottom: 20 },
+  tab: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
+  tabActive: { backgroundColor: '#FFFFFF' },
+  tabText: { fontSize: 14, fontWeight: '600', color: COLORS.textSecondary },
+  tabTextActive: { color: COLORS.textPrimary },
+  errorText: { color: '#EF4444', fontSize: 13, textAlign: 'center', marginBottom: 8 },
 });

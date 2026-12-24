@@ -1,141 +1,113 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../constants/theme';
+import { COLORS, SIZES } from '../../constants/theme';
 
-/**
- * Универсальный компонент текстового поля (UI-Kit)
- * Пропсы:
- * - label: заголовок над полем
- * - value, onChangeText, placeholder: стандартные параметры ввода
- * - error: текст ошибки (окрашивает рамку в красный и выводит текст снизу)
- * - icon: название левой иконки Ionicons
- * - isPassword: если true — добавляет кнопку «глаз» для показа/скрытия пароля
- * - multiline, numberOfLines: поддержка многострочного ввода для заметок
- */
+// Универсальный компонент поля ввода (поддерживает иконку, ошибку и кнопку показа пароля)
 export default function AppInput({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  error,
-  icon,
-  isPassword = false,
-  keyboardType = 'default',
-  multiline = false,
-  numberOfLines = 1,
-  style,
-  ...restProps
+  label,            // Подпись над полем ввода (например: "Пароль")
+  icon,             // Название иконки слева (например: "lock-closed-outline")
+  error,            // Текст ошибки под полем (если есть)
+  isPassword = false,       // Флаг: является ли это поле паролем
+  secureTextEntry = false,  // Стандартный проп React Native для скрытия текста
+  style,            // Дополнительные внешние отступы
+  ...props          // Все остальные свойства (value, onChangeText, placeholder и т.д.)
 }) {
-  // Стейт фокуса: при нажатии на поле рамка подсвечивается в colors.PRIMARY
-  const [isFocused, setIsFocused] = useState(false);
-  // Локальный стейт для скрытия/показа символов пароля
-  const [isSecure, setIsSecure] = useState(isPassword);
+  // Определяем, нужно ли скрывать вводимые символы (если передан isPassword ИЛИ secureTextEntry)
+  const isSecret = isPassword || secureTextEntry;
 
-  // Определяем цвет рамки: приоритет у ошибки, затем фокус, иначе обычный серый
-  const getBorderColor = () => {
-    if (error) return colors.ERROR;
-    if (isFocused) return colors.PRIMARY;
-    return colors.BORDER;
-  };
+  // Состояние для кнопки-глазика: true — символы скрыты звёздочками, false — текст виден
+  const [hidden, setHidden] = useState(isSecret);
+
+  // Состояние фокуса: true — пользователь нажал на поле и печатает в нём
+  const [focused, setFocused] = useState(false);
 
   return (
     <View style={[styles.wrapper, style]}>
-      {/* Подпись над полем */}
+      {/* Заголовок над полем ввода (показывается, только если передан label) */}
       {label ? <Text style={styles.label}>{label}</Text> : null}
 
-      {/* Контейнер поля ввода с динамической рамкой */}
+      {/* Контейнер самого поля: меняет цвет рамки при фокусе или при ошибке */}
       <View
         style={[
-          styles.inputContainer,
-          {
-            borderColor: getBorderColor(),
-            borderWidth: isFocused || error ? 1.5 : 1,
-            // Для многострочного режима увеличиваем высоту и выравниваем текст по верху
-            minHeight: multiline ? 90 : 48,
-            alignItems: multiline ? 'flex-start' : 'center',
-            paddingVertical: multiline ? 10 : 0,
-          },
+          styles.inputBox,
+          focused && styles.inputBoxFocused,
+          error && styles.inputBoxError,
         ]}
       >
-        {/* Левая иконка (если передана) */}
-        {icon && (
+        {/* Иконка слева внутри поля (окрашивается в синий при нажатии на поле) */}
+        {icon ? (
           <Ionicons
             name={icon}
             size={20}
-            color={error ? colors.ERROR : isFocused ? colors.PRIMARY : colors.TEXT_MUTED}
-            style={multiline ? { marginTop: 2 } : null}
+            color={focused ? COLORS.primary : COLORS.textMuted}
           />
-        )}
+        ) : null}
 
-        {/* Само поле ввода */}
+        {/* Само текстовое поле */}
         <TextInput
-          style={[
-            styles.input,
-            multiline && { textAlignVertical: 'top', minHeight: 70 },
-          ]}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={colors.TEXT_MUTED}
-          secureTextEntry={isSecure}
-          keyboardType={keyboardType}
-          multiline={multiline}
-          numberOfLines={numberOfLines}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          {...restProps}
+          style={styles.input}
+          placeholderTextColor={COLORS.textMuted}
+          secureTextEntry={isSecret ? hidden : false}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          {...props}
         />
 
-        {/* Иконка переключения видимости пароля (если isPassword === true) */}
-        {isPassword && (
-          <TouchableOpacity onPress={() => setIsSecure(!isSecure)}>
+        {/* Кнопка-глазик справа (появляется автоматически для полей пароля) */}
+        {isSecret ? (
+          <TouchableOpacity onPress={() => setHidden(!hidden)} hitSlop={8}>
             <Ionicons
-              name={isSecure ? 'eye-outline' : 'eye-off-outline'}
+              name={hidden ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color={colors.TEXT_MUTED}
+              color={COLORS.textMuted}
             />
           </TouchableOpacity>
-        )}
+        ) : null}
       </View>
 
-      {/* Сообщение об ошибке мелким шрифтом под полем */}
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {/* Текст ошибки красным шрифтом под полем (если передан error) */}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginBottom: 14,
+    marginBottom: 14, // Отступ снизу между полями формы
   },
   label: {
-    fontSize: 13,
+    fontSize: SIZES.caption,
     fontWeight: '600',
-    color: colors.TEXT_PRIMARY,
+    color: COLORS.textPrimary,
     marginBottom: 6,
   },
-  inputContainer: {
-    flexDirection: 'row',
-    backgroundColor: colors.SURFACE,
-    borderRadius: 12,
+  inputBox: {
+    flexDirection: 'row',      // Выстраиваем иконку, текст и глазик в одну строку
+    alignItems: 'center',      // Выравниваем по вертикальному центру
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',    // Обычная серая рамка
+    borderRadius: 14,
     paddingHorizontal: 14,
-    gap: 10,
+    height: 50,
+    gap: 10,                   // Расстояние между элементами внутри поля
+  },
+  inputBoxFocused: {
+    borderColor: COLORS.primary, // Синяя рамка, когда поле активно
+    borderWidth: 1.5,
+  },
+  inputBoxError: {
+    borderColor: COLORS.danger,  // Красная рамка при ошибке валидации
   },
   input: {
-    flex: 1,
-    fontSize: 15,
-    color: colors.TEXT_PRIMARY,
+    flex: 1,                   // Поле занимает всё свободное место между иконкой и глазиком
+    fontSize: SIZES.body,
+    color: COLORS.textPrimary,
   },
-  errorText: {
-    color: colors.ERROR,
+  error: {
     fontSize: 12,
+    color: COLORS.danger,
     marginTop: 4,
   },
 });

@@ -70,7 +70,9 @@ export default function DashboardScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Верхняя строка: приветствие и цветной статус выполнения нормы */}
         <View style={styles.greetingRow}>
-          <Text style={styles.headerTitle}>Привет, {firstName}! 👋</Text>
+          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit>
+            Привет, {firstName}! 👋
+          </Text>
           <StatusBadge status={dayStatus} />
         </View>
 
@@ -175,8 +177,8 @@ export default function DashboardScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   scroll: { padding: SIZES.padding, paddingTop: 40, paddingBottom: 30 },
-  greetingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  headerTitle: { fontSize: SIZES.h2, fontWeight: '700', color: COLORS.textPrimary },
+  greetingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 16 },
+  headerTitle: { flex: 1, fontSize: 22, fontWeight: '700', color: COLORS.textPrimary },
   progressCard: { backgroundColor: COLORS.primary, borderRadius: 20, padding: 20, marginBottom: 14 },
   progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   progressLabel: { fontSize: SIZES.caption, color: 'rgba(255,255,255,0.8)', marginBottom: 4 },

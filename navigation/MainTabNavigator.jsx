@@ -24,11 +24,11 @@ export default function MainTabNavigator() {
         tabBarActiveTintColor: colors.PRIMARY,     // Цвет активной вкладки (#0284C7)
         tabBarInactiveTintColor: colors.TEXT_MUTED, // Цвет неактивной вкладки (#94A3B8)
 
-        // Стили самой нижней панели (высота 64px, верхняя граница и тень)
+        // Стили самой нижней панели 
         tabBarStyle: {
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 6,
+          height: 96,
+          paddingBottom: 42,
+          paddingTop: 8,
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
           borderTopColor: '#E2E8F0',
