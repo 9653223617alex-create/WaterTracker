@@ -15,35 +15,44 @@ import AppInput from '../components/ui/AppInput';
 import AppButton from '../components/ui/AppButton';
 
 export default function LoginScreen({ navigation }) {
-  // Режим экрана: true — Вход, false — Регистрация
+  // Переключатель режима: true — экран «Вход», false — экран «Регистрация»
   const [isLoginMode, setIsLoginMode] = useState(true);
 
-  // Поля формы
+  // Локальные состояния для хранения текста из полей ввода
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  // Подключаем функции и текст ошибки из Zustand
+  // Достаём функции входа, регистрации, сброса пароля и текст ошибки из Zustand
   const login = useAuthStore((state) => state.login);
   const register = useAuthStore((state) => state.register);
+  const resetPassword = useAuthStore((state) => state.resetPassword);
   const isLoading = useAuthStore((state) => state.isLoading);
   const authError = useAuthStore((state) => state.authError);
 
-  // Обработка нажатия на кнопку «Войти» или «Зарегистрироваться»
+  // Обработка нажатия на главную кнопку «Войти» или «Зарегистрироваться»
   const handleSubmit = async () => {
+    // Проверяем, что обязательные поля не пустые
     if (!email.trim() || !password.trim()) {
       Alert.alert('Внимание', 'Введите Email и пароль');
       return;
     }
 
+    // Вызываем нужную функцию из хранилища в зависимости от выбранной вкладки
     const ok = isLoginMode
       ? await login(email, password)
       : await register(name, email, password);
 
-    // Переходим на главный экран, только если проверка пароля прошла успешно
+    // Если проверка прошла успешно — переходим на главный экран с вкладками
     if (ok) {
       navigation.replace('MainTabs');
     }
+  };
+
+  // Обработка нажатия на ссылку «Забыли пароль?»
+  const handleForgotPassword = () => {
+    const result = resetPassword(email);
+    Alert.alert(result.ok ? 'Восстановление пароля' : 'Внимание', result.message);
   };
 
   return (
@@ -53,7 +62,6 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.title}>АкваБаланс</Text>
         <Text style={styles.subtitle}>Умный трекер ежедневного водного баланса</Text>
 
-        {/* Переключатель Вход / Регистрация */}
         <View style={styles.tabs}>
           <TouchableOpacity
             style={[styles.tab, isLoginMode && styles.tabActive]}
@@ -72,7 +80,6 @@ export default function LoginScreen({ navigation }) {
           </TouchableOpacity>
         </View>
 
-        {/* Поле «Ваше имя» показывается только при регистрации */}
         {!isLoginMode && (
           <AppInput
             label="Ваше имя"
@@ -102,12 +109,13 @@ export default function LoginScreen({ navigation }) {
           placeholder="Введите пароль"
         />
 
-        {/* Выводим красную подсказку, если аккаунт не найден или пароль неверный */}
-        {authError ? (
-          <Text style={{ color: '#EF4444', textAlign: 'center', marginBottom: 8, fontSize: 13 }}>
-            {authError}
-          </Text>
-        ) : null}
+        {isLoginMode && (
+          <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotBtn}>
+            <Text style={styles.forgotText}>Забыли пароль?</Text>
+          </TouchableOpacity>
+        )}
+
+        {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
 
         <AppButton
           title={isLoginMode ? 'Войти' : 'Зарегистрироваться'}
@@ -120,16 +128,75 @@ export default function LoginScreen({ navigation }) {
   );
 }
 
+// Стили оформления всех элементов экрана
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: SIZES.padding, paddingTop: 50, paddingBottom: 30 },
-  logo: { width: 80, height: 80, borderRadius: 20, alignSelf: 'center', marginBottom: 14 },
-  title: { fontSize: 26, fontWeight: '700', color: COLORS.textPrimary, textAlign: 'center' },
-  subtitle: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', marginBottom: 24, marginTop: 4 },
-  tabs: { flexDirection: 'row', backgroundColor: '#E2E8F0', borderRadius: 12, padding: 4, marginBottom: 20 },
-  tab: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  tabActive: { backgroundColor: '#FFFFFF' },
-  tabText: { fontSize: 14, fontWeight: '600', color: COLORS.textSecondary },
-  tabTextActive: { color: COLORS.textPrimary },
-  errorText: { color: '#EF4444', fontSize: 13, textAlign: 'center', marginBottom: 8 },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  scroll: {
+    padding: SIZES.padding,
+    paddingTop: 50,
+    paddingBottom: 30,
+  },
+  logo: {
+    width: 80,
+    height: 80,
+    borderRadius: 20,
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  title: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    marginBottom: 24,
+    marginTop: 4,
+  },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 20,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  tabActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  tabTextActive: {
+    color: COLORS.textPrimary,
+  },
+  forgotBtn: {
+    alignSelf: 'flex-end',
+    marginTop: -6,
+    marginBottom: 12,
+  },
+  forgotText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  errorText: {
+    color: '#EF4444',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
 });

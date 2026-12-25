@@ -56,6 +56,32 @@ export const useAuthStore = create(
         });
         return true;
       },
+      
+      // Сброс забытого пароля на временный (123456)
+      resetPassword: (email) => {
+        const cleanEmail = (email || '').trim().toLowerCase();
+        if (!cleanEmail) {
+          return { ok: false, message: 'Введите ваш Email в поле выше, чтобы сбросить пароль.' };
+        }
+
+        const users = get().registeredUsers;
+        const exists = users.some((u) => u.email === cleanEmail);
+
+        if (!exists) {
+          return { ok: false, message: 'Аккаунт с таким Email не найден.' };
+        }
+
+        // Обновляем пароль пользователя на временный '123456'
+        const updatedUsers = users.map((u) =>
+          u.email === cleanEmail ? { ...u, password: '123456' } : u
+        );
+
+        set({ registeredUsers: updatedUsers, authError: null });
+        return {
+          ok: true,
+          message: `Пароль для ${cleanEmail} успешно сброшен на временный: 123456`,
+        };
+      },
 
       // Регистрация нового пользователя с сохранением в список и отправкой в Supabase
       register: async (name, email, password) => {
