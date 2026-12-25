@@ -4,169 +4,157 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
   StyleSheet,
   SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants/theme';
+// Подключаем глобальные хранилища Zustand
 import { useAuthStore } from '../store/useAuthStore';
 import { useWaterStore } from '../store/useWaterStore';
+// Подключаем наши переиспользуемые UI-компоненты
 import AppCard from '../components/ui/AppCard';
 import StatusBadge from '../components/ui/StatusBadge';
 
 export default function DashboardScreen({ navigation }) {
-  // Достаём имя пользователя и его дневную норму воды из хранилища Zustand
+  // Достаём данные пользователя (имя и дневную норму) из хранилища useAuthStore
   const user = useAuthStore((state) => state.user);
-  const goal = useAuthStore((state) => state.dailyGoal);
+  const dailyGoal = useAuthStore((state) => state.dailyGoal);
 
-  // Достаём список напитков, прогноз погоды и функции загрузки/добавления с сервера
+  // Достаём список выпитых напитков и данные о погоде из хранилища useWaterStore
   const drinks = useWaterStore((state) => state.drinks);
-  const isLoading = useWaterStore((state) => state.isLoading);
-  const fetchDrinks = useWaterStore((state) => state.fetchDrinks);
-  const addDrink = useWaterStore((state) => state.addDrink);
-  const weatherTip = useWaterStore((state) => state.weatherTip);
-  const loadWeatherTip = useWaterStore((state) => state.loadWeatherTip);
+  const weather = useWaterStore((state) => state.weather);
+  const fetchWeather = useWaterStore((state) => state.fetchWeather);
 
-  // Хук useEffect выполняется один раз при открытии экрана:
-  // загружаем записи пользователя с сервера и свежую погоду из API Open-Meteo
+  // useEffect с пустым массивом [] выполняется один раз сразу при открытии экрана (загружает погоду)
   useEffect(() => {
-    fetchDrinks();
-    loadWeatherTip();
+    fetchWeather();
   }, []);
 
-  // Определяем сегодняшнее число месяца и отбираем только сегодняшние записи
-  const today = new Date().getDate();
-  const todayDrinks = drinks.filter((item) => item.day === today);
+  // Получаем сегодняшнее число месяца (например, 25) и имя пользователя
+  const todayNumber = new Date().getDate();
+  const firstName = user?.name || 'Анастасия';
 
-  // Суммируем полезный объём всех выпитых за сегодня напитков
-  const current = todayDrinks.reduce((sum, item) => sum + item.effectiveVolume, 0);
+  // .filter() отбирает из всего массива только те напитки, которые выпиты сегодня
+  const todayDrinks = drinks.filter((d) => d.day === todayNumber);
 
-  // Вычисляем процент выполнения дневной нормы (не более 100%) и статус для плашки
-  const percent = Math.min(100, Math.round((current / goal) * 100));
-  const dayStatus = percent >= 100 ? 'completed' : percent > 0 ? 'in_progress' : 'pending';
+  // .reduce() складывает эффективные миллилитры всех сегодняшних напитков в одно итоговое число
+  const totalMl = todayDrinks.reduce((sum, item) => sum + item.effectiveVolume, 0);
 
-  // Функция быстрого добавления напитка по нажатию на одну из 3 кнопок
-  const handleQuickAdd = (name, category, volume, ratio, icon, color, bgColor) => {
-    addDrink({
-      name,
-      category,
-      volume,
-      effectiveVolume: Math.round(volume * ratio), // Учитываем коэффициент усвоения (вода 100%, кофе 80%, чай 90%)
-      ratio,
-      icon,
-      color,
-      bgColor,
-      note: 'Быстрое добавление с главного экрана',
-      source: 'Главный экран',
-    });
-  };
+  // Прибавляем к личной норме пользователя погодную надбавку (например, +300 мл в жару)
+  const weatherBonus = weather?.bonus || 0;
+  const effectiveGoal = dailyGoal + weatherBonus;
 
-  // Берём только имя пользователя (до пробела) для приветствия
-  const firstName = user.name ? user.name.split(' ')[0] : 'Друг';
+  // Считаем процент выполнения нормы (Math.min не даёт полоске прогресса выйти за 100%)
+  const percent = Math.min(100, Math.round((totalMl / effectiveGoal) * 100));
+
+  // Определяем текущий статус дня для цветного бейджа в шапке
+  const status =
+    totalMl >= effectiveGoal ? 'completed' : totalMl > 0 ? 'in_progress' : 'pending';
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Верхняя строка: приветствие и цветной статус выполнения нормы */}
+        {/* Верхняя строка с именем пользователя и цветным значком статуса */}
         <View style={styles.greetingRow}>
           <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit>
             Привет, {firstName}! 👋
           </Text>
-          <StatusBadge status={dayStatus} />
+          <StatusBadge status={status} />
         </View>
 
-        {/* Главная синяя карточка прогресса за день */}
-        <View style={styles.progressCard}>
-          <View style={styles.progressTop}>
-            <View>
-              <Text style={styles.progressLabel}>Выпито за день</Text>
-              <Text style={styles.progressValue}>
-                {current} <Text style={styles.progressGoal}>/ {goal} мл</Text>
-              </Text>
-            </View>
-            <View style={styles.percentBadge}>
-              <Text style={styles.percentText}>{percent}%</Text>
-            </View>
+        {/* Главная карточка с прогрессом выпитой за сегодня воды */}
+        <AppCard style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.cardLabel}>Выпито сегодня</Text>
+            <Text style={styles.percentText}>{percent}%</Text>
           </View>
 
-          {/* Шкала прогресса (заполняется пропорционально проценту) */}
-          <View style={styles.barBg}>
-            <View style={[styles.barFill, { width: `${percent}%` }]} />
-          </View>
-        </View>
+          <Text style={styles.mlValue}>
+            {totalMl} <Text style={styles.mlGoal}>/ {effectiveGoal} мл</Text>
+          </Text>
 
-        {/* Карточка с погодой и рекомендацией из внешнего API Open-Meteo */}
-        {weatherTip && (
-          <AppCard style={styles.weatherCard}>
-            <View style={styles.weatherHeader}>
-              <Ionicons name="partly-sunny-outline" size={20} color={COLORS.primary} />
+          {/* Полоска прогресса (синяя заливка меняет ширину в зависимости от процента) */}
+          <View style={styles.progressBarBg}>
+            <View
+              style={[
+                styles.progressBarFill,
+                {
+                  width: `${percent}%`,
+                  backgroundColor: totalMl >= effectiveGoal ? '#16A34A' : COLORS.primary,
+                },
+              ]}
+            />
+          </View>
+
+          <Text style={styles.hintText}>
+            {totalMl >= effectiveGoal
+              ? 'Отлично! Дневная норма выполнена 🎉'
+              : `Осталось выпить ещё ${Math.max(0, effectiveGoal - totalMl)} мл`}
+          </Text>
+        </AppCard>
+
+        {/* Карточка погоды, загруженной из внешнего API Open-Meteo */}
+        <AppCard style={styles.weatherCard}>
+          <View style={styles.weatherLeft}>
+            <View style={styles.weatherIconBox}>
+              <Ionicons name="partly-sunny-outline" size={24} color={COLORS.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
               <Text style={styles.weatherTitle}>
-                Погода ({weatherTip.city}): {weatherTip.temperature}°C
+                Погода сейчас: {weather?.temp ?? 18}°C
+              </Text>
+              <Text style={styles.weatherSub}>
+                {weatherBonus > 0
+                  ? `Рекомендовано +${weatherBonus} мл к норме`
+                  : 'Комфортная температура, норма без изменений'}
               </Text>
             </View>
-            <Text style={styles.weatherAdvice}>{weatherTip.advice}</Text>
-          </AppCard>
-        )}
+          </View>
+        </AppCard>
 
-        {/* Блок кнопок для быстрого добавления популярных напитков */}
-        <Text style={styles.sectionTitle}>Быстрое добавление</Text>
-        <View style={styles.quickRow}>
-          <TouchableOpacity
-            style={styles.quickBtn}
-            onPress={() => handleQuickAdd('Чистая вода', 'Вода', 200, 1, 'water', '#0284C7', '#E0F2FE')}
-          >
-            <Ionicons name="water" size={22} color="#0284C7" />
-            <Text style={styles.quickTitle}>+200 мл</Text>
-            <Text style={styles.quickSub}>Вода</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickBtn}
-            onPress={() => handleQuickAdd('Кофе', 'Кофе', 150, 0.8, 'cafe', '#B45309', '#FEF3C7')}
-          >
-            <Ionicons name="cafe" size={22} color="#B45309" />
-            <Text style={styles.quickTitle}>+150 мл</Text>
-            <Text style={styles.quickSub}>Кофе</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.quickBtn}
-            onPress={() => handleQuickAdd('Зелёный чай', 'Чай', 300, 0.9, 'leaf', '#15803D', '#DCFCE7')}
-          >
-            <Ionicons name="leaf" size={22} color="#15803D" />
-            <Text style={styles.quickTitle}>+300 мл</Text>
-            <Text style={styles.quickSub}>Чай</Text>
+        {/* Заголовок списка сегодняшних записей и кнопка быстрого добавления */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Сегодняшние напитки</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Добавить')}>
+            <Text style={styles.addLink}>+ Добавить</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Заголовок списка записей и спиннер синхронизации с сервером */}
-        <View style={styles.listHeader}>
-          <Text style={styles.sectionTitle}>История за сегодня</Text>
-          {isLoading && <ActivityIndicator size="small" color={COLORS.primary} />}
-        </View>
-
-        {/* Список выпитых за сегодня напитков */}
+        {/* Условный рендеринг: если записей за сегодня нет — показываем заглушку, иначе — список */}
         {todayDrinks.length === 0 ? (
-          <Text style={styles.emptyText}>Сегодня записей пока нет</Text>
+          <AppCard style={styles.emptyCard}>
+            <Ionicons name="water-outline" size={32} color={COLORS.textMuted} />
+            <Text style={styles.emptyText}>Сегодня записей пока нет</Text>
+            <Text style={styles.emptySub}>Нажмите «+ Добавить», чтобы отметить первый стакан</Text>
+          </AppCard>
         ) : (
+          // .map() превращает каждый объект напитка из массива в интерактивную карточку
           todayDrinks.map((item) => (
-            <AppCard
+            <TouchableOpacity
               key={item.id}
-              style={styles.drinkCard}
-              // При нажатии открываем экран деталей и передаём ID записи
-              onPress={() => navigation.navigate('Detail', { drinkId: item.id })}
+              activeOpacity={0.7}
+              // При нажатии открываем экран деталей и передаём туда ID выбранного напитка
+              onPress={() => navigation.navigate('DrinkDetail', { drinkId: item.id })}
             >
-              <View style={[styles.iconBox, { backgroundColor: item.bgColor }]}>
-                <Ionicons name={item.icon} size={22} color={item.color} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.drinkName}>{item.name}</Text>
-                <Text style={styles.drinkTime}>{item.time}</Text>
-              </View>
-              <Text style={styles.drinkVolume}>+{item.effectiveVolume} мл</Text>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-            </AppCard>
+              <AppCard style={styles.drinkItem}>
+                <View style={[styles.drinkIcon, { backgroundColor: item.color + '20' }]}>
+                  <Ionicons name={item.icon || 'water'} size={22} color={item.color || COLORS.primary} />
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.drinkName}>{item.type}</Text>
+                  <Text style={styles.drinkMeta}>
+                    {item.time} • Усвоение {Math.round(item.factor * 100)}%
+                  </Text>
+                </View>
+
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.drinkVolume}>+{item.effectiveVolume} мл</Text>
+                  <Text style={styles.drinkRaw}>из {item.volume} мл</Text>
+                </View>
+              </AppCard>
+            </TouchableOpacity>
           ))
         )}
       </ScrollView>
@@ -174,34 +162,77 @@ export default function DashboardScreen({ navigation }) {
   );
 }
 
+// Стили оформления элементов главного экрана
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: SIZES.padding, paddingTop: 40, paddingBottom: 30 },
-  greetingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 16 },
-  headerTitle: { flex: 1, fontSize: 22, fontWeight: '700', color: COLORS.textPrimary },
-  progressCard: { backgroundColor: COLORS.primary, borderRadius: 20, padding: 20, marginBottom: 14 },
-  progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  progressLabel: { fontSize: SIZES.caption, color: 'rgba(255,255,255,0.8)', marginBottom: 4 },
-  progressValue: { fontSize: 26, fontWeight: '700', color: '#FFFFFF' },
-  progressGoal: { fontSize: 16, fontWeight: '400', color: 'rgba(255,255,255,0.8)' },
-  percentBadge: { backgroundColor: 'rgba(255,255,255,0.2)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 100 },
-  percentText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-  barBg: { height: 8, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 4, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: '#FFFFFF', borderRadius: 4 },
-  weatherCard: { marginBottom: 20, padding: 14, backgroundColor: '#E0F2FE' },
-  weatherHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  weatherTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary },
-  weatherAdvice: { fontSize: 13, color: COLORS.textSecondary, lineHeight: 18 },
-  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionTitle: { fontSize: SIZES.h3, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 12 },
-  quickRow: { flexDirection: 'row', gap: 10, marginBottom: 24 },
-  quickBtn: { flex: 1, backgroundColor: COLORS.card, borderRadius: 16, padding: 14, alignItems: 'center', gap: 4 },
-  quickTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary, marginTop: 4 },
-  quickSub: { fontSize: 12, color: COLORS.textSecondary },
-  emptyText: { textAlign: 'center', color: COLORS.textSecondary, marginTop: 10 },
-  drinkCard: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10, padding: 14 },
-  iconBox: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  drinkName: { fontSize: SIZES.body, fontWeight: '600', color: COLORS.textPrimary },
-  drinkTime: { fontSize: SIZES.caption, color: COLORS.textSecondary, marginTop: 2 },
-  drinkVolume: { fontSize: SIZES.body, fontWeight: '700', color: COLORS.primary },
+  scroll: { padding: SIZES.padding, paddingTop: 44, paddingBottom: 30 },
+  greetingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
+  },
+  headerTitle: {
+    flex: 1,
+    fontSize: 21,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  progressCard: { padding: 18, marginBottom: 14 },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  cardLabel: { fontSize: 14, fontWeight: '600', color: COLORS.textSecondary },
+  percentText: { fontSize: 15, fontWeight: '700', color: COLORS.primary },
+  mlValue: { fontSize: 30, fontWeight: '800', color: COLORS.textPrimary, marginBottom: 12 },
+  mlGoal: { fontSize: 16, fontWeight: '500', color: COLORS.textSecondary },
+  progressBarBg: {
+    height: 10,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 6,
+    overflow: 'hidden',
+    marginBottom: 10,
+  },
+  progressBarFill: { height: '100%', borderRadius: 6 },
+  hintText: { fontSize: 13, color: COLORS.textSecondary },
+  weatherCard: { padding: 14, marginBottom: 20 },
+  weatherLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  weatherIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weatherTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
+  weatherSub: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: COLORS.textPrimary },
+  addLink: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
+  emptyCard: { padding: 24, alignItems: 'center' },
+  emptyText: { fontSize: 15, fontWeight: '600', color: COLORS.textPrimary, marginTop: 8 },
+  emptySub: { fontSize: 13, color: COLORS.textSecondary, textAlign: 'center', marginTop: 4 },
+  drinkItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    marginBottom: 10,
+    gap: 12,
+  },
+  drinkIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  drinkName: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
+  drinkMeta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  drinkVolume: { fontSize: 15, fontWeight: '700', color: COLORS.primary },
+  drinkRaw: { fontSize: 12, color: COLORS.textMuted },
 });
