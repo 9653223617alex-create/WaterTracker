@@ -2,7 +2,7 @@ import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 // Импортируем главный контейнер навигации и базовую тему DefaultTheme
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
-import AppNavigator from './navigation/AppNavigator';
+import AppNavigator from './navigation/RootNavigator';
 import { colors } from './constants/theme';
 
 // Создаём кастомную тему навигации на основе стандартной,
@@ -27,4 +27,4 @@ export default function App() {
       <AppNavigator />
     </NavigationContainer>
   );
-}
+} 
