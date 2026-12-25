@@ -3,7 +3,6 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../services/supabaseClient';
 
-// 👉 ВСТАВЬ СЮДА СВОЮ ССЫЛКУ НА АВАТАРКУ ВНУТРИ КАВЫЧЕК:
 const DEFAULT_AVATAR = 'https://i.pinimg.com/originals/33/82/b7/3382b7e289d62567cf4a12696983ff8b.jpg';
 
 export const useAuthStore = create(
@@ -55,32 +54,6 @@ export const useAuthStore = create(
           dailyGoal: found.daily_goal || 2200,
         });
         return true;
-      },
-      
-      // Сброс забытого пароля на временный (123456)
-      resetPassword: (email) => {
-        const cleanEmail = (email || '').trim().toLowerCase();
-        if (!cleanEmail) {
-          return { ok: false, message: 'Введите ваш Email в поле выше, чтобы сбросить пароль.' };
-        }
-
-        const users = get().registeredUsers;
-        const exists = users.some((u) => u.email === cleanEmail);
-
-        if (!exists) {
-          return { ok: false, message: 'Аккаунт с таким Email не найден.' };
-        }
-
-        // Обновляем пароль пользователя на временный '123456'
-        const updatedUsers = users.map((u) =>
-          u.email === cleanEmail ? { ...u, password: '123456' } : u
-        );
-
-        set({ registeredUsers: updatedUsers, authError: null });
-        return {
-          ok: true,
-          message: `Пароль для ${cleanEmail} успешно сброшен на временный: 123456`,
-        };
       },
 
       // Регистрация нового пользователя с сохранением в список и отправкой в Supabase

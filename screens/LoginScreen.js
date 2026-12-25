@@ -23,36 +23,26 @@ export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  // Достаём функции входа, регистрации, сброса пароля и текст ошибки из Zustand
+  // Достаём функции входа, регистрации и текст ошибки из Zustand
   const login = useAuthStore((state) => state.login);
   const register = useAuthStore((state) => state.register);
-  const resetPassword = useAuthStore((state) => state.resetPassword);
   const isLoading = useAuthStore((state) => state.isLoading);
   const authError = useAuthStore((state) => state.authError);
 
   // Обработка нажатия на главную кнопку «Войти» или «Зарегистрироваться»
   const handleSubmit = async () => {
-    // Проверяем, что обязательные поля не пустые
     if (!email.trim() || !password.trim()) {
       Alert.alert('Внимание', 'Введите Email и пароль');
       return;
     }
 
-    // Вызываем нужную функцию из хранилища в зависимости от выбранной вкладки
     const ok = isLoginMode
       ? await login(email, password)
       : await register(name, email, password);
 
-    // Если проверка прошла успешно — переходим на главный экран с вкладками
     if (ok) {
       navigation.replace('MainTabs');
     }
-  };
-
-  // Обработка нажатия на ссылку «Забыли пароль?»
-  const handleForgotPassword = () => {
-    const result = resetPassword(email);
-    Alert.alert(result.ok ? 'Восстановление пароля' : 'Внимание', result.message);
   };
 
   return (
@@ -109,12 +99,6 @@ export default function LoginScreen({ navigation }) {
           placeholder="Введите пароль"
         />
 
-        {isLoginMode && (
-          <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotBtn}>
-            <Text style={styles.forgotText}>Забыли пароль?</Text>
-          </TouchableOpacity>
-        )}
-
         {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
 
         <AppButton
@@ -128,7 +112,6 @@ export default function LoginScreen({ navigation }) {
   );
 }
 
-// Стили оформления всех элементов экрана
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -182,16 +165,6 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     color: COLORS.textPrimary,
-  },
-  forgotBtn: {
-    alignSelf: 'flex-end',
-    marginTop: -6,
-    marginBottom: 12,
-  },
-  forgotText: {
-    color: COLORS.primary,
-    fontSize: 13,
-    fontWeight: '600',
   },
   errorText: {
     color: '#EF4444',
